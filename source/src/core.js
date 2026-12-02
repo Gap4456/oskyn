@@ -529,6 +529,22 @@ function ellipseContour(rx, ry) {
       { x: -rx, y: 0, ix: 0, iy: ky, ox: 0, oy: -ky, s: true }]
   };
 }
+// A plain rectangle stores four corners. Extra endpoints exist only where
+// an actual rounded corner needs a cubic arc; expanded form is evaluation-only.
+function rectShapeContour(shape,expanded=false){
+  const {w,h}=shape,x=w/2,y=h/2,r=shape.r.map(v=>clamp(v,0,1)*Math.min(w,h)/2),k=.5522847498307936;
+  const points=[[-x+r[0],-y],[x-r[1],-y],[x,-y+r[1]],[x,y-r[2]],[x-r[2],y],[-x+r[3],y],[-x,y-r[3]],[-x,-y+r[0]]],nodes=points.map(p=>node(...p)),ids=shape.ids||[];
+  for(const [a,b,dx,dy,corner] of [[1,2,1,1,1],[3,4,-1,1,2],[5,6,-1,-1,3],[7,0,1,-1,0]]){const v=r[corner]*k;if(a===1||a===5){nodes[a].ox=dx*v||0;nodes[b].iy=-dy*v||0;}else{nodes[a].oy=dy*v||0;nodes[b].ix=-dx*v||0;}}
+  nodes.forEach((n,i)=>{if(ids[i])n.mid=ids[i];});
+  for(const [slot,left,right,t] of [[7,5,0,1],[2,1,3,0],[4,3,5,0],[6,5,0,0]])if(ids[slot]&&ids[left]&&ids[right])nodes[slot].birth=[ids[left],ids[right],t];
+  const secondary=new Map([[7,0],[2,1],[4,2],[6,3]]);
+  return {closed:true,nodes:expanded?nodes:nodes.filter((n,i)=>!secondary.has(i)||r[secondary.get(i)]>0)};
+}
+function rectShapeMatches(o){
+  const a=o.shapeRect;if(o.kind!=='path'||o.contours?.length!==1||!a||!Number.isFinite(a.w)||!Number.isFinite(a.h)||a.w<=0||a.h<=0||a.r?.length!==4||!a.r.every(r=>Number.isFinite(r)&&r>=0&&r<=1))return false;
+  const c=o.contours[0],matches=expanded=>{const expected=rectShapeContour(a,expanded);return c.closed&&c.nodes.length===expected.nodes.length&&c.nodes.every((n,i)=>['x','y','ix','iy','ox','oy'].every(k=>Math.abs((n[k]||0)-(expected.nodes[i][k]||0))<1e-7));};
+  return matches(false)||matches(true);
+}
 function rectContour(w, h, r) {
   const hw = w / 2, hh = h / 2;
   r = clamp(r || 0, 0, Math.min(hw, hh));
@@ -1764,11 +1780,14 @@ function lerpObj(a, b, p, mode, rot) {
     if (a.grad && b.grad && a.grad.type === b.grad.type && a.grad.stops.length === b.grad.stops.length) {
       o.grad = { type: a.grad.type, stops: a.grad.stops.map((s, i) => ({ o: lerp(s.o, b.grad.stops[i].o, p), c: lerpHex(s.c, b.grad.stops[i].c, p), a: lerp(nz(s.a, 1), nz(b.grad.stops[i].a, 1), p) })), m: a.grad.m && b.grad.m ? a.grad.m.map((v, i) => lerp(v, b.grad.m[i], p)) : (a.grad.m || b.grad.m) };
     }
-    if(o.skin)o.contours=o.skin.base;else if (mode === 'shape') { const m = morphContours(a.contours, b.contours, p); if (m) o.contours = m; }
-    if(mode==='shape'&&(a.shapeRect||b.shapeRect)){
-      const x=a.shapeRect,y=b.shapeRect;
-      if(x&&y&&x.r?.length===4&&y.r?.length===4){const w=lerp(x.w,y.w,p),h=lerp(x.h,y.h,p),rmax=Math.min(w,h)/2;o.shapeRect={w,h,r:x.r.map((v,i)=>lerp(v*Math.min(x.w,x.h)/2,y.r[i]*Math.min(y.w,y.h)/2,p)/(rmax||1))};}
-      else delete o.shapeRect;
+    if(o.skin)o.contours=o.skin.base;
+    else if(mode==='shape'&&rectShapeMatches(a)&&rectShapeMatches(b)){
+      const x=a.shapeRect,y=b.shapeRect,w=lerp(x.w,y.w,p),h=lerp(x.h,y.h,p),rmax=Math.min(w,h)/2;
+      o.shapeRect={w,h,r:x.r.map((v,i)=>lerp(v*Math.min(x.w,x.h)/2,y.r[i]*Math.min(y.w,y.h)/2,p)/(rmax||1)),ids:Array.from({length:8},(_,i)=>x.ids?.[i]||y.ids?.[i]||null)};
+      o.contours=[rectShapeContour(o.shapeRect)];
+    }else if(mode==='shape'){
+      const m=morphContours(a.contours,b.contours,p);if(m)o.contours=m;
+      if(a.shapeRect||b.shapeRect)delete o.shapeRect;
     }
     if (a.rig && b.rig) { o.rig = lerpRig(a.rig, b.rig, p); rigBuild(o); }
   }
@@ -1824,7 +1843,7 @@ function shapeTweenIssues(layer, f) {
   const i = kfIndexAt(layer, f); if (i < 0) return 0;
   const kf = layer.kfs[i], next = layer.kfs[i + 1]; if (!next) return 0;
   let n = 0;
-  for (const [a, b] of tweenPairs(kf, next)) if (a.kind === 'path' && b.kind === 'path' && !a.deformFrame && !morphContours(a.contours, b.contours, 0.5)) n++;
+  for (const [a, b] of tweenPairs(kf, next)) if (a.kind === 'path' && b.kind === 'path' && !a.deformFrame && !(rectShapeMatches(a)&&rectShapeMatches(b)) && !morphContours(a.contours, b.contours, 0.5)) n++;
   return n;
 }
 let renderEvalCache=null,renderRawCache=null;
@@ -3402,7 +3421,7 @@ return { intersections, fromOnionskynNodes, split, evalC, splitAtParameters, spl
 root.FCCore = {
   KroganBezier, kroganSimplifyContour,
   uid, clamp, lerp, clone, nz, hexToRgb, rgbToHex, lerpHex, rgba,
-  newT, matOf, mmul, minv, mapply, decompose, node, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
+  newT, matOf, mmul, minv, mapply, decompose, node, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
   starDefaults, starContour, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
   groupEntries, drawUnits, maskedDraw, groupAlpha, lerpAngleTween, tweenPairs, shapeTweenIssues, ease, bezierEase, morphContours, evalLayerObjs, evalDoc, kfIndexAt, kfAt, kfFor, sortKfs, ensureEditable, insertKeyframe, insertFrames, removeFrames,
   beginRenderEval, endRenderEval,

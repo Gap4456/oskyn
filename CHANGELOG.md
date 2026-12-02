@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New sharp rectangles store four nodes. Shaper toggles are view-only; actual corner rounding adds only needed endpoints and zero rounding restores four. Rectangle Shape Tween uses virtual corner correspondence, preparing connected keyframes atomically without storing duplicate nodes in sharp endpoints. Reset also normalizes legacy editable sharp rectangles.
+
 - Fixed direct Node-tool dragging of sharp Shaper rectangle corners: coincident endpoints on a zero-length edge move together instead of leaving a false extra corner behind. Node identities, Shape Tween, mixed node selection and Record are preserved.
 
 - Disabled creation of new groups while preserving existing-group playback, imports, export and Ungroup.

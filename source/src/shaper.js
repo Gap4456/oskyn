@@ -2,17 +2,23 @@
    presets and Shaper switches belong to the current project session. */
 const SHAPER={enabled:{rect:false,ellipse:false,star:true},star:null,rect:null,creating:null,hover:null};
 function shapeGeometry(contours){return JSON.stringify(contours.map(c=>[!!c.closed,c.nodes.map(n=>['x','y','ix','iy','ox','oy'].map(k=>Math.round((n[k]||0)*1e7)/1e7))]));}
-function shapeRectContour(shape){
-  const {w,h}=shape,x=w/2,y=h/2,r=shape.r.map(v=>clamp(v,0,1)*Math.min(w,h)/2),k=.5522847498307936;
-  // Two endpoints per quarter-circle, including zero-radius corners: stable topology.
-  const points=[[-x+r[0],-y],[x-r[1],-y],[x,-y+r[1]],[x,y-r[2]],[x-r[2],y],[-x+r[3],y],[-x,y-r[3]],[-x,-y+r[0]]];
-  const nodes=points.map(p=>C.node(...p));
-  for(const [a,b,dx,dy,corner] of [[1,2,1,1,1],[3,4,-1,1,2],[5,6,-1,-1,3],[7,0,1,-1,0]]){
-    const v=r[corner]*k;
-    if(a===1||a===5){nodes[a].ox=dx*v;nodes[b].iy=-dy*v;}
-    else {nodes[a].oy=dy*v;nodes[b].ix=-dx*v;}
+function shapeRectContour(shape,expanded=false){return C.rectShapeContour(shape,expanded);}
+function shapeRectSlots(shape){return [0,1,...(shape.r[1]>0?[2]:[]),3,...(shape.r[2]>0?[4]:[]),5,...(shape.r[3]>0?[6]:[]),...(shape.r[0]>0?[7]:[])];}
+function shapeRectIds(o){
+  const data=shapeRectData(o),ids=Array.from({length:8},(_,i)=>data.ids?.[i]||null),slots=o.contours[0].nodes.length===8?[0,1,2,3,4,5,6,7]:shapeRectSlots(data);
+  o.contours[0].nodes.forEach((n,i)=>{if(n.mid)ids[slots[i]]=n.mid;});return ids;
+}
+function shapeRectWrite(o){o.contours=[shapeRectContour(o.shapeRect)];}
+function shapeRectPrepare(one){
+  const layer=getLayer(one.lid),key=C.kfFor(layer,S.frame),start=key.objs.find(o=>o.id===one.id),ids=shapeRectIds(start).map(id=>id||uid()),queue=[{i:layer.kfs.indexOf(key),id:start.id}],seen=new Set();
+  for(let n=0;n<queue.length;n++){
+    const {i,id}=queue[n],token=i+':'+id;if(seen.has(token))continue;seen.add(token);
+    const k=layer.kfs[i],o=k.objs.find(o=>o.id===id);if(!o||shapeKind(o)!=='rect')continue;
+    o.shapeRect=clone(shapeRectData(o));o.shapeRect.ids=ids.slice();shapeRectWrite(o);
+    const next=layer.kfs[i+1];if(next&&k.tween==='shape'){const target=C.tweenPairs(k,next).get(o);if(target&&shapeKind(target)==='rect')queue.push({i:i+1,id:target.id});}
+    const prev=layer.kfs[i-1];if(prev?.tween==='shape')for(const [a,b] of C.tweenPairs(prev,k))if(b.id===id&&shapeKind(a)==='rect')queue.push({i:i-1,id:a.id});
   }
-  return {closed:true,nodes};
+  return ids;
 }
 function shapeRectData(o){
   if(o.shapeRect)return o.shapeRect;
@@ -28,7 +34,7 @@ function shapeExpected(o){if(o.star)return [C.starContour(o.star)];if(o.arc)retu
 function shapeKind(o){
   if(!o||o.kind!=='path'||o.skin||o.skel||o.deformFrame||o.mirror)return null;
   const kind=o.star?'star':o.arc?'ellipse':o.shapeRect?'rect':null;if(!kind)return shapeRectData(o)?'rect':null;
-  try{return shapeGeometry(o.contours)===shapeGeometry(shapeExpected(o))?kind:null;}catch(_){return null;}
+  try{return (kind==='rect'?C.rectShapeMatches(o):shapeGeometry(o.contours)===shapeGeometry(shapeExpected(o)))?kind:null;}catch(_){return null;}
 }
 function shapePut(o,contour){
   const old=o.contours?.[0];if(old?.nodes.length===contour.nodes.length)contour.nodes.forEach((n,i)=>{if(old.nodes[i].mid)n.mid=old.nodes[i].mid;});
@@ -53,7 +59,7 @@ function shapeReset(){
   if(kind==='star')SHAPER.star=null;if(kind==='rect')SHAPER.rect=null;
   if(one){pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);const o=findEditable(one.lid,one.id);
     if(kind==='star'){o.star=C.starDefaults(o.star.outer);shapePut(o,C.starContour(o.star));}
-    if(kind==='rect'){o.shapeRect=clone(shapeRectData(o));o.shapeRect.r=[0,0,0,0];shapePut(o,shapeRectContour(o.shapeRect));}
+    if(kind==='rect'){shapeRectPrepare(one);o.shapeRect=clone(shapeRectData(o));o.shapeRect.r=[0,0,0,0];shapeRectWrite(o);}
     if(kind==='ellipse'){o.arc.start=0;o.arc.mouth=0;shapePut(o,C.mouthContour(o.arc));}
     commit();
   }
@@ -85,7 +91,7 @@ const shapeNewDoc=newDoc;newDoc=function(){shapeResetSession();return shapeNewDo
 const shapeFinishShape=finishShape;finishShape=function(d){SHAPER.creating=d.type;try{return shapeFinishShape(d);}finally{SHAPER.creating=null;}};
 const shapeAddObject=addObject;addObject=function(o){
   if(SHAPER.creating==='rect'){
-    const b=C.localBounds(o);o.shapeRect={w:b.x1-b.x0,h:b.y1-b.y0,r:SHAPER.rect?.slice()||Array(4).fill(clamp(S.style.radius/(Math.min(b.x1-b.x0,b.y1-b.y0)/2||1),0,1))};shapePut(o,shapeRectContour(o.shapeRect));o.contours[0].nodes.forEach(n=>n.mid ||= uid());
+    const b=C.localBounds(o);o.shapeRect={w:b.x1-b.x0,h:b.y1-b.y0,r:SHAPER.rect?.slice()||Array(4).fill(clamp(S.style.radius/(Math.min(b.x1-b.x0,b.y1-b.y0)/2||1),0,1))};o.shapeRect.ids=Array(8).fill(null);for(const slot of shapeRectSlots(o.shapeRect))o.shapeRect.ids[slot]=uid();shapeRectWrite(o);
   }else if(SHAPER.creating==='star'&&!SHAPER.enabled.star&&SHAPER.star){
     const radius=o.star.outer;o.star=clone(SHAPER.star);for(const k of ['outer','inner','clip'])o.star[k]*=radius;shapePut(o,C.starContour(o.star));
   }
@@ -121,9 +127,10 @@ function shapeRectDown(e,p){
 function shapeRectMove(p,e){
   const d=S.drag;if(d?.type!=='shape-corner')return;
   const a=d.base.shapeRect,from=mapply(d.inv,d.start.x,d.start.y),to=mapply(d.inv,p.w.x,p.w.y),delta=-d.handle.sx*(to[0]-from[0]),max=Math.min(a.w,a.h)/2;
-  d.indices=shapeCornerSet(d.handle.i,e);if(!d.started&&Math.abs(delta)*S.view.z<2){invalidate();return;}
-  if(!d.started){d.rollback={doc:snap(),undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel)};pushUndo();C.ensureEditable(getLayer(d.lid),S.frame);d.started=true;}
-  const o=findEditable(d.lid,d.id);o.shapeRect=clone(a);for(const i of d.indices)o.shapeRect.r[i]=clamp(a.r[i]+delta/(max||1),0,1);shapePut(o,shapeRectContour(o.shapeRect));invalidate();
+  d.indices=shapeCornerSet(d.handle.i,e);const radii=a.r.map((v,i)=>d.indices.includes(i)?clamp(v+delta/(max||1),0,1):v);
+  if(!d.started&&(Math.abs(delta)*S.view.z<2||radii.every((v,i)=>v===a.r[i]))){invalidate();return;}
+  if(!d.started){d.rollback={doc:snap(),undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel)};pushUndo();C.ensureEditable(getLayer(d.lid),S.frame);a.ids=shapeRectPrepare({lid:d.lid,id:d.id});d.started=true;}
+  const o=findEditable(d.lid,d.id);o.shapeRect={...clone(a),r:radii};shapeRectWrite(o);invalidate();
 }
 function shapeRectEnd(cancel){
   const d=S.drag;if(d?.type!=='shape-corner')return;S.drag=null;
