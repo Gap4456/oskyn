@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed direct Node-tool dragging of sharp Shaper rectangle corners: coincident endpoints on a zero-length edge move together instead of leaving a false extra corner behind. Node identities, Shape Tween, mixed node selection and Record are preserved.
+
 - Disabled creation of new groups while preserving existing-group playback, imports, export and Ungroup.
 - Added mixed multi-object Selection rotation with a movable shared pivot, 15° Shift snapping, centre reset, one Undo and Escape cancellation. Motion/Shape Tween preserve shared-centre rotation without changing object identities.
 

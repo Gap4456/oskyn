@@ -9601,6 +9601,39 @@ kCurveDrag=function(w){
   nodeUiNativeCurve(w);const d=S.drag;if(!d?.started||!d.o)return;const c=d.o.contours[d.ci];
   for(const ni of [d.ni,(d.ni+1)%c.nodes.length]){const key=nodeUiKey({lid:d.lid,id:d.id,o:d.o},d.ci,ni);NODE_UI.hidden.set(key,false);NODE_UI.fresh.delete(key);}invalidate();
 };
+
+// A zero-radius Shaper corner has two coincident endpoints joined by a
+// zero-length edge. Grab that visual vertex as one, without deleting identities
+// needed by Shape Tween or joining distinct contours/real looping curves.
+function nodeCoincidentKeys(o,keys){
+  const selected=new Set(keys),queue=[...selected];
+  for(let at=0;at<queue.length;at++){
+    const {ci,ni}=kNodeFromKey(queue[at]),c=o.contours?.[ci],n=c?.nodes[ni];if(!n)continue;
+    for(const step of [-1,1]){
+      const index=ni+step;if(!c.closed&&(index<0||index>=c.nodes.length))continue;
+      const other=(index+c.nodes.length)%c.nodes.length,m=c.nodes[other],a=step>0?n:m,b=step>0?m:n,key=ci+':'+other;
+      if(selected.has(key)||Math.hypot(n.x-m.x,n.y-m.y)>1e-9||Math.hypot(a.ox||0,a.oy||0,b.ix||0,b.iy||0)>1e-9)continue;
+      selected.add(key);queue.push(key);
+    }
+  }
+  return [...selected];
+}
+const nodeCoincidentNativeDown=nodeDown;
+nodeDown=function(e,p){
+  nodeCoincidentNativeDown(e,p);const d=S.drag;if(d?.type!=='node'||d.part!=='anchor'||d.started)return;
+  if(d.multiNode){
+    const refs=multiNodeRefs(),expanded=[];
+    for(const one of multiNodeObjects()){
+      const keys=refs.filter(r=>multiNodeSame(r,one)).map(r=>r.ci+':'+r.ni);
+      for(const key of nodeCoincidentKeys(one.o,keys))expanded.push({lid:one.lid,id:one.id,...kNodeFromKey(key)});
+    }
+    S.multiNodeRefs=expanded;
+  }else{
+    const o=findEval(d.lid,d.id);if(!o)return;
+    const keys=nodeCoincidentKeys(o,d.groupKeys||[d.ci+':'+d.ni]);
+    if(keys.length>1){d.groupKeys=keys;S.kNodeSelection=keys;}
+  }
+};
 /* Text outlines use locally supplied static fonts; no font file is uploaded or
    serialized. Resulting paths remain usable without the font or this parser. */
 const TEXT_PATH_FONTS=new Map();
