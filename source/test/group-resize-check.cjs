@@ -1,0 +1,15 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+(async()=>{let html=fs.readFileSync(path.join(__dirname,'../dist/oskyn.html'),'utf8'),i=html.lastIndexOf('})();\n</script>');html=html.slice(0,i)+'window.T={C,S,H,loadDoc,refreshAll,setTool,w2s,undo,redo};\n'+html.slice(i);const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
+ const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://group.test/',r=>r.fulfill({contentType:'text/html',body:html}));await p.goto('https://group.test/');
+ await p.evaluate(()=>{const {C,S}=T,d=C.mkDoc(),l=d.layers[0];l.kfs[0].objs=[C.mkPath([C.rectContour(60,40)],{fill:'#ff0000'},{x:120,y:140}),C.mkPath([C.rectContour(40,70)],{fill:'#00ff00'},{x:240,y:160})];T.loadDoc(d);S.view={z:1,px:100,py:100};S.autoFit=false;T.setTool('select');S.sel=l.kfs[0].objs.map(o=>({lid:l.id,id:o.id}));T.refreshAll();window.initial=C.clone(S.doc);window.h=T.H.stack.length;});
+ await p.locator('[data-karrange="group"]').click();
+ const g=await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0]);assert.equal(g.kind,'group');assert.equal(g.children.length,2);assert.equal(await p.evaluate(()=>T.H.stack.length-h),1);
+ assert.deepEqual(g.children.map(c=>c.id),await p.evaluate(()=>initial.layers[0].kfs[0].objs.map(o=>o.id)));
+ await p.evaluate(()=>{window.grouped=T.C.clone(T.S.doc);});
+ const points=await p.evaluate(()=>{const o=T.S.doc.layers[0].kfs[0].objs[0],bb=T.C.localBounds(o),m=T.C.matOf(o.t),a=T.C.mapply(m,bb.x1,bb.y1);return{start:T.w2s(...a),end:T.w2s(a[0]+90,a[1]+60)};});
+ const box=await p.locator('#stage').boundingBox();await p.mouse.move(box.x+points.start[0],box.y+points.start[1]);await p.mouse.down();await p.mouse.move(box.x+points.end[0],box.y+points.end[1],{steps:8});await p.mouse.up();
+ const scaled=await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0]);assert(scaled.t.sx>1.3);assert(scaled.t.sy>1.3);assert.deepEqual(scaled.children,g.children);assert.equal(await p.evaluate(()=>T.H.stack.length-h),2);
+ await p.evaluate(()=>T.undo());assert.deepEqual(await p.evaluate(()=>T.S.doc),await p.evaluate(()=>grouped));await p.evaluate(()=>T.redo());assert.deepEqual(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0]),scaled);
+ await p.keyboard.press('Control+Shift+g');assert.equal(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs.length),2);assert(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs.every(o=>o.kind==='path')));await p.evaluate(()=>T.undo());assert.deepEqual(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0]),scaled);
+ assert.deepEqual(errors,[]);console.log('PASS Group button creates one group preserving child IDs; real Selection corner drag resizes the group without changing child geometry; separate atomic Group/Resize/Ungroup Undo/Redo');
+ }finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restored Group (Ctrl+G, Selection G and Align → Group) alongside shared-pivot multi-selection rotation. Groups support Selection resize/rotation and Ungroup with Undo; grouping requires one unlocked layer and excludes rig-bound/controller objects.
+
 - Added Object-panel Gradient Copy/Paste: copy one vector figure’s complete gradient and fill opacity, then apply independent copies to multiple selected vector figures, fitted proportionally to their local bounds. Preserve geometry, transforms and strokes; skip locked layers; one Undo for the whole paste. Shared by desktop and mobile.
 
 - Redesigned desktop Color Lab with a light-to-dark tone grid, visible hue spectrum and larger saturation/brightness square with a selection marker and keyboard controls. Preserve Hue through black/white and retain HEX, Custom/Project colours and None. iPhone/iPad and mobile colour inputs use their native picker.
@@ -10,7 +12,6 @@
 
 - Fixed direct Node-tool dragging of sharp Shaper rectangle corners: coincident endpoints on a zero-length edge move together instead of leaving a false extra corner behind. Node identities, Shape Tween, mixed node selection and Record are preserved.
 
-- Disabled creation of new groups while preserving existing-group playback, imports, export and Ungroup.
 - Added mixed multi-object Selection rotation with a movable shared pivot, 15° Shift snapping, centre reset, one Undo and Escape cancellation. Motion/Shape Tween preserve shared-centre rotation without changing object identities.
 
 - Fixed animated symbols freezing when placed in ordinary or nested groups. Group members retain graphic playback modes and Movie Clip clocks; Preview/HTML export also retain grouped Movie Clip instances, independent playback and instance scripts.

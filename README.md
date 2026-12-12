@@ -12,7 +12,7 @@ Save projects explicitly with **Save project** (`.oskyn.json`). On supported des
 
 ## Selection toolbar
 
-Selection mode shows compact **b f B F G U** buttons after Flip/Rotate: lower/raise one step, send to bottom/bring to top within the current layer, disabled Group and legacy Ungroup. New grouping is disabled; select objects together to rotate them without changing their identities. Hover for descriptions and shortcuts; unavailable actions are dimmed. Node edit keeps its own operations. The Pen icon has a plus and a node square to distinguish drawing nodes from editing them.
+Selection mode shows compact **b f B F G U** buttons after Flip/Rotate: lower/raise one step, send to bottom/bring to top within the current layer, Group and Ungroup. Group objects on the same unlocked layer with **Ctrl+G** (or G / Align → Group), then resize or rotate the group with its Selection handles. **Ctrl+Shift+G** ungroups. Shared-pivot rotation also remains available for ungrouped multi-selections. For animation, group once and copy that keyframe forward to retain the group identity; independently created groups have different identities. Hover for descriptions and shortcuts; unavailable actions are dimmed. Node edit keeps its own operations. The Pen icon has a plus and a node square to distinguish drawing nodes from editing them.
 
 ## Editor visibility and grid
 
@@ -96,7 +96,7 @@ Ctrl-click an object with the Selection tool to remove it from or add it to the 
 
 Use **Selection (V)** and select two or more objects, including symbols or objects on different unlocked layers. Drag the round handle above the selection to rotate all of them around their shared pivot. Drag the central crosshair to move that pivot; double-click it to return it to the selection’s centre. Hold **Shift after grabbing the rotation handle** to snap to 15° increments. A rotation uses one Undo; **Escape** cancels it. Moving the shared pivot changes only the editor control, without creating history or modifying artwork.
 
-Motion and Shape Tween retain the shared rotation centre so objects keep their relative arrangement between keyframes. No wrapper group is created and object IDs stay unchanged. Existing groups still open, animate, export and support Ungroup. New Group commands are disabled in the toolbar, Align and keyboard shortcuts. Shared-selection rotation does not currently record a REC take.
+Motion and Shape Tween retain the shared rotation centre so objects keep their relative arrangement between keyframes. No wrapper group is created and object IDs stay unchanged. Group and Ungroup remain available separately for objects on the same unlocked layer; groups can be resized with Selection handles. Shared-selection rotation does not currently record a REC take.
 
 ## Animated symbols in groups
 

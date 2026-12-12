@@ -864,7 +864,7 @@ function refreshSelectionActions(sels){
       if(i+1<objs.length&&!ids.has(objs[i+1].id))forward=true;
     }
   }
-  const group=false; // New grouping is disabled; existing groups remain editable/ungroupable.
+  const group=!REC.armed&&unlocked.length===sels.length&&unlocked.length>1&&new Set(unlocked.map(s=>s.lid)).size===1&&!unlocked.some(s=>s.o.mirror||s.o.skel||s.o.sbind||s.o.skin);
   const ungroup=unlocked.some(s=>s.o.kind==='group')&&!sels.some(s=>s.o.mirror||s.o.sbind||s.o.skin);
   const enabled={backward,forward,back:backward,front:forward,group,ungroup};
   document.querySelectorAll('#kSelectBar [data-karrange]').forEach(b=>{b.disabled=!enabled[b.dataset.karrange];});
@@ -1327,8 +1327,24 @@ function arrange(act) {
   commit();
 }
 function groupSel() {
-  // Disabled: multi-object rotation keeps original object identities intact.
-  return;
+  if(!refreshSelectionActions(selEval()).group)return;
+  const lids = selLayerIds();
+  const l = getLayer(lids[0]);
+  if (l.locked) return;
+  pushUndo();
+  const kf = C.ensureEditable(l, S.frame);
+  const objs = kf.objs.filter((o) => S.sel.some((s) => s.id === o.id));
+  if (objs.length < 2) { H.stack.pop(); return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const o of objs) { const b = worldBounds(o); if (b) { x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const g = { id: uid(), kind: 'group', children: [], op: 1, t: { x: cx, y: cy, sx: 1, sy: 1, r: 0 } };
+  const top = Math.max(...objs.map((o) => kf.objs.indexOf(o)));
+  for (const o of objs) { o.t.x -= cx; o.t.y -= cy; g.children.push(o); }
+  kf.objs = kf.objs.filter((o) => !objs.includes(o));
+  kf.objs.splice(Math.min(top - objs.length + 1, kf.objs.length), 0, g);
+  S.sel = [{ lid: l.id, id: g.id }];
+  commit(); updateHistoryButtons();
 }
 function ungroupSel() {
   if(!refreshSelectionActions(selEval()).ungroup)return;
