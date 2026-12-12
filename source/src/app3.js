@@ -773,6 +773,49 @@ function refreshTransformFields() {
   setVal($('#tw'), r1((lb.x1 - lb.x0) * Math.abs(o.t.sx))); setVal($('#th'), r1((lb.y1 - lb.y0) * Math.abs(o.t.sy)));
   setVal($('#tr'), r1(o.t.r));
 }
+// Editor clipboard: gradients are fitted in each path's local bounding box.
+let gradientClipboard = null;
+function gradientCopySource() {
+  const one = singleSel();
+  return one?.o.kind === 'path' && one.o.grad && C.contoursBounds(one.o.contours) ? one.o : null;
+}
+function gradientPasteTargets() {
+  return selEval().filter(s => {
+    const l = getLayer(s.lid);
+    if (!l || l.locked || l.visible === false) return false;
+    let found = false;
+    walkPaths(s.o, p => { if (p.kind === 'path' && C.contoursBounds(p.contours)) found = true; });
+    return found;
+  });
+}
+function copyGradient() {
+  const p = gradientCopySource();
+  if (!p) return;
+  gradientClipboard = { grad: C.clone(p.grad), bounds: C.contoursBounds(p.contours), fill: p.fill || p.grad.stops[0].c, fa: C.nz(p.fa, 1) };
+  refreshProps(); toast('Gradient copied. Select figures and click Paste gradient.');
+}
+function pasteGradient() {
+  if (!gradientClipboard) return;
+  const targets = gradientPasteTargets();
+  if (!targets.length) return;
+  if (REC.armed) { protest('Gradient paste: leave Record mode first.'); return; }
+  pushUndo();
+  for (const lid of new Set(targets.map(s => s.lid))) C.ensureEditable(getLayer(lid), S.frame);
+  const src = gradientClipboard, a = src.bounds;
+  for (const s of targets) {
+    const o = findEditable(s.lid, s.id); if (!o) continue;
+    walkPaths(o, p => {
+      if (p.kind !== 'path') return;
+      const b = C.contoursBounds(p.contours); if (!b) return;
+      const sx = Math.max(b.x1-b.x0, 1) / Math.max(a.x1-a.x0, 1);
+      const sy = Math.max(b.y1-b.y0, 1) / Math.max(a.y1-a.y0, 1);
+      const g = C.clone(src.grad), m = g.m;
+      g.m = [sx*m[0], sy*m[1], sx*m[2], sy*m[3], b.x0+sx*(m[4]-a.x0), b.y0+sy*(m[5]-a.y0)];
+      p.grad = g; p.kSavedGradient = C.clone(g); p.fill = src.fill; p.fa = src.fa;
+    });
+  }
+  commit(); updateHistoryButtons();
+}
 let gsLast = null;
 function gsSync(gr, one) {
   if (!gr) gsLast = null;
@@ -844,6 +887,8 @@ function refreshProps() {
   $('#fill2').style.display = gr || gType !== 'solid' ? '' : 'none';
   $('#gEdit').checked = st.gradEdit !== false;
   gsSync(gr, one);
+  $('#gCopy').disabled = !gradientCopySource();
+  $('#gPaste').disabled = !gradientClipboard || !gradientPasteTargets().length;
   let tx = null;
   for (const s of sels) if (s.o.kind === 'text') { tx = s.o; break; }
   const tr0 = tx ? tx.runs[0] : null;
@@ -968,6 +1013,8 @@ function styleEdit(patch, fn) {
   } else syncStyleUI();
 }
 function bindProps() {
+  $('#gCopy').addEventListener('click', copyGradient);
+  $('#gPaste').addEventListener('click', pasteGradient);
   const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
   on('#fillOn', 'change', (e) => { const v = e.target.checked, c = $('#fillC').value; styleEdit({ fillOn: v, fill: c }, (p) => { p.fill = v ? c : null; if (v && p.fa == null) p.fa = 1; }); });
   on('#fillC', 'input', (e) => { const c = e.target.value; styleEdit({ fill: c, fillOn: true }, (p) => { p.fill = c; if (p.fa == null) p.fa = 1; }); });

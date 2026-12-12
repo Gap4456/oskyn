@@ -28,6 +28,8 @@ Click an already-selected anchor without dragging to toggle its curve handles; h
 
 Inside a symbol, **Preview symbol** beneath the scene/symbol path previews only that symbol, including its own timeline and nested symbols. Restart repeats that preview; closing it keeps the editor at the same symbol and frame. The main Preview button continues to preview the scene.
 
+To reuse a gradient, select one vector figure and click **Object → Gradient → Copy**. Select the destination figures and click **Paste**. Colours, stop positions/opacity, fill opacity and gradient placement are copied, fitted proportionally to each figure; strokes and geometry stay intact. Multiple figures (including paths in existing groups) paste together with one Undo. Locked layers are skipped. The clipboard lasts for the current editor session and is shared by desktop and mobile implementations.
+
 Desktop colour selection offers a 96-swatch light-to-dark tone grid, a visible rainbow Hue strip and a large saturation/brightness square with a selection marker. Arrow keys navigate tones or adjust the square (Shift gives larger square steps); HEX, 16 Custom slots and Project colours remain available. On iPhone/iPad and in the mobile interface, colour inputs use the native system picker.
 
 The color palette includes a crossed **None** swatch after project colors. For Fill or Stroke it removes that paint from the selection and disables it for subsequent shapes; picking a color restores it. None is disabled for background and other color-only settings.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Object-panel Gradient Copy/Paste: copy one vector figure’s complete gradient and fill opacity, then apply independent copies to multiple selected vector figures, fitted proportionally to their local bounds. Preserve geometry, transforms and strokes; skip locked layers; one Undo for the whole paste. Shared by desktop and mobile.
+
 - Redesigned desktop Color Lab with a light-to-dark tone grid, visible hue spectrum and larger saturation/brightness square with a selection marker and keyboard controls. Preserve Hue through black/white and retain HEX, Custom/Project colours and None. iPhone/iPad and mobile colour inputs use their native picker.
 
 - New sharp rectangles store four nodes. Shaper toggles are view-only; actual corner rounding adds only needed endpoints and zero rounding restores four. Rectangle Shape Tween uses virtual corner correspondence, preparing connected keyframes atomically without storing duplicate nodes in sharp endpoints. Reset also normalizes legacy editable sharp rectangles.
