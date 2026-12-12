@@ -306,11 +306,12 @@
 
 <div id="kColorLab" role="dialog" aria-label="oskyn color palette">
   <div class="khead"><strong>Color · oskyn</strong><button id="kColorClose" title="Close">×</button></div>
-  <div class="klabel">Basic colors</div><div class="kgrid" id="kBasic"></div>
+  <div class="klabel">Colors · light to dark</div><div class="kgrid ktones" id="kBasic" aria-label="Color tones, light to dark"></div>
+  <div class="kbottom"><div><canvas id="kSpectrum" class="kspectrum" width="256" height="256" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Saturation and brightness" aria-valuetext="" title="Left: muted, right: vivid; top: bright, bottom: dark. Arrow keys adjust; Shift uses larger steps."></canvas><div class="kinfo kaxes">Saturation → · Brightness ↑</div><div class="kcontrol"><label for="kHue">Hue</label><input type="range" id="kHue" min="0" max="360" value="0" aria-label="Hue" title="Choose a hue from the color spectrum"></div></div>
+  <div><div class="kpreview" id="kPreview" aria-label="Selected color"></div><div class="kcontrol"><label for="kHex">HEX</label><input type="text" id="kHex" maxlength="7" spellcheck="false" value="#FFFFFF"></div><div class="kcontrol"><button id="kApply">Apply HEX</button><button id="kSave">Save custom</button></div></div></div>
   <div class="klabel">Custom colors · 16 slots</div><div class="kgrid" id="kCustom"></div>
   <div class="klabel">Project colors · unlimited</div><div id="kProjectScroll"><div class="kgrid" id="kProject"></div></div>
-  <div class="kbottom"><div><canvas id="kSpectrum" class="kspectrum" width="220" height="118"></canvas><div class="kcontrol"><span>Hue</span><input type="range" id="kHue" min="0" max="360" value="0"></div><div class="kinfo">Click a color to apply instantly.</div></div>
-  <div><div class="kpreview" id="kPreview"></div><div class="kcontrol"><span>HEX</span><input type="text" id="kHex" maxlength="7" spellcheck="false" value="#FFFFFF"></div><div class="kcontrol"><button id="kApply">Apply HEX</button><button id="kSave">Save custom</button></div><div class="kinfo">Ctrl+drag to reorder or move. Ctrl+double-click to remove. Diagonal mark = unused.</div></div></div>
+  <div class="kinfo">Click a color to apply instantly. Ctrl+drag to reorder or move saved colors. Ctrl+double-click to remove. Diagonal mark = unused.</div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="modalBg"><div id="modal" role="dialog" aria-modal="true"><header id="mTitle"></header><div class="mbody" id="mBody"></div><footer id="mFoot"></footer></div></div>

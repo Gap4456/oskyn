@@ -338,7 +338,7 @@ body.oskyn-mobile #tlResize{display:none}
 /* KROGAN: global layer controls align with the eye and lock in each row. */
 .tl-corner .k-all-layer { width:22px; min-width:22px; height:22px; padding:4px; flex:none; }
 .tl-corner .k-all-layer svg { width:14px; height:14px; }
-/* KROGAN Color Lab — themed XP-style, one-click colour palette. */
+/* KROGAN Color Lab — tone grid, visible hue spectrum and saturation/value square. */
 #kColorLab{position:fixed;z-index:90;width:min(286px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;display:none;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:11px;font-size:12px}
 #kColorLab.on{display:block}#kColorLab .khead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}#kColorLab .khead button{border:0;background:transparent;font-size:19px;cursor:pointer}
 #kColorLab .kgrid{display:grid;grid-template-columns:repeat(8,24px);gap:5px;margin:5px 0 12px}#kColorLab .kswatch{width:24px;height:24px;min-width:0;border:1px solid #777;border-radius:5px;cursor:pointer;padding:0;position:relative}#kColorLab .kswatch:hover{outline:2px solid var(--accent)}#kColorLab .kswatch.selected{outline:2px solid var(--accent);outline-offset:1px}
@@ -505,6 +505,17 @@ body.bone-hud-hidden #boneMenu,body.bone-hud-hidden #boneAngle,body.bone-hud-hid
 #crumb { flex-direction:column; align-items:flex-start; gap:4px; }
 .crumb-path-row { display:flex; align-items:center; gap:8px; }
 #crumbPreview { font-size:12px; }
+#kColorLab #kBasic { grid-template-columns:repeat(12,minmax(0,1fr)); gap:1px; border:1px solid var(--line); }
+#kColorLab #kBasic .kswatch { width:100%; height:18px; border:0; }
+#kColorLab #kBasic .kswatch.selected::after { content:""; position:absolute; width:8px; height:8px; left:50%; top:50%; transform:translate(-50%,-50%); border:2px solid white; border-radius:50%; box-shadow:0 0 0 1px #111; }
+#kColorLab .kspectrum { height:auto; aspect-ratio:1; }
+#kColorLab .kspectrum:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#kColorLab .kaxes { text-align:center; }
+#kColorLab #kHue { appearance:none; -webkit-appearance:none; padding:0; height:16px; border:1px solid var(--line); border-radius:8px; background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00); cursor:pointer; }
+#kColorLab #kHue::-webkit-slider-runnable-track { height:14px; background:transparent; }
+#kColorLab #kHue::-webkit-slider-thumb { appearance:none; -webkit-appearance:none; width:12px; height:20px; margin-top:-3px; border:2px solid white; border-radius:4px; background:transparent; box-shadow:0 0 0 1px #111; }
+#kColorLab #kHue::-moz-range-track, #kColorLab #kHue::-moz-range-progress { height:14px; background:transparent; border:0; }
+#kColorLab #kHue::-moz-range-thumb { width:8px; height:16px; border:2px solid white; border-radius:4px; background:transparent; box-shadow:0 0 0 1px #111; }
 #kColorLab .knone { color:var(--fg); background:linear-gradient(135deg,transparent 45%,#d32828 46%,#d32828 54%,transparent 55%),var(--cell); font-size:22px; line-height:20px; }
 #kColorLab .knone[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--accent); }
 #kColorLab .knone:disabled { opacity:.35; cursor:default; }

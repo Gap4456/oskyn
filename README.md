@@ -28,6 +28,8 @@ Click an already-selected anchor without dragging to toggle its curve handles; h
 
 Inside a symbol, **Preview symbol** beneath the scene/symbol path previews only that symbol, including its own timeline and nested symbols. Restart repeats that preview; closing it keeps the editor at the same symbol and frame. The main Preview button continues to preview the scene.
 
+Desktop colour selection offers a 96-swatch light-to-dark tone grid, a visible rainbow Hue strip and a large saturation/brightness square with a selection marker. Arrow keys navigate tones or adjust the square (Shift gives larger square steps); HEX, 16 Custom slots and Project colours remain available. On iPhone/iPad and in the mobile interface, colour inputs use the native system picker.
+
 The color palette includes a crossed **None** swatch after project colors. For Fill or Stroke it removes that paint from the selection and disables it for subsequent shapes; picking a color restores it. None is disabled for background and other color-only settings.
 
 Double-click a symbol in Selection or Node edit to enter it; the current tool is retained. Double-click an ordinary figure in Selection to edit its nodes. Node edit distinguishes symbols from groups and explains how to continue. Repeating the same blocked action grows one warning and makes its text progressively redder, up to a fixed size limit. It resets after five seconds or a successful action; routine notices do not escalate. Paste Frames, Record, Mirror and full Custom-palette constraint notices share this system. Unavailable Group/Ungroup actions are disabled in both toolbar and Align; their keyboard commands do nothing instead of generating warnings.

@@ -3764,7 +3764,8 @@ init();
 /* KROGAN Color Lab V2: separate user and document palettes. */
 (function kroganColorLab(){
   const lab=document.getElementById('kColorLab');if(!lab)return;
-  const basic=['#FF8080','#FFFF80','#80FF80','#00FF80','#80FFFF','#8080FF','#C080FF','#FF80C0','#FF0000','#FFFF00','#80FF00','#00FF00','#00FFFF','#0080FF','#8000FF','#FF00FF','#804040','#FF8040','#00C000','#008080','#004080','#400080','#800080','#FF0080','#800000','#804000','#008000','#004040','#000080','#400040','#800040','#FF0080','#000000','#404040','#808080','#C0C0C0','#FFFFFF','#C0C080','#808040','#004040','#0080C0','#404080','#8000C0','#C0C0FF','#804040','#C08040','#808000','#008080'];
+  const basic=Array.from({length:12},(_,i)=>{const v=Math.round(255*(1-i/11)).toString(16).padStart(2,'0');return ('#'+v+v+v).toUpperCase();}).concat([.92,.8,.67,.5,.38,.26,.14].flatMap(l=>Array.from({length:12},(_,i)=>{const v=l+Math.min(l,1-l);return hsv(i*30,v?2*(1-l/v):0,v);})));
+  const nativeColorPicker=()=>document.body.classList.contains('oskyn-mobile')||/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const $k=id=>document.getElementById(id),valid=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x),norm=x=>x.toUpperCase();
   let target=null,selected='#FFFFFF',hue=0,sat=0,val=1,manual=Array(16).fill(null),lastDoc=null,drag=null;
   try{const saved=JSON.parse(sessionPrefs.getItem('os_krogan_colors_v6')||'null');if(Array.isArray(saved)){const seen=new Set();manual=saved.slice(0,16).map(x=>{if(!valid(x)||seen.has(norm(x)))return null;seen.add(norm(x));return norm(x)}).concat(Array(16).fill(null)).slice(0,16)}}catch(_){}
@@ -3816,7 +3817,7 @@ init();
     if(from?.holder==='custom')persist();
     render();
   }
-  function swatch(color,holder,idx,used){const b=document.createElement('button');b.type='button';b.className='kswatch';b.style.background=color||'var(--cell)';b.title=(color||'Empty slot')+(holder==='project'&&!used?' (not used in project)':'');if(color&&norm(color)===norm(selected))b.classList.add('selected');if(holder==='custom')b.classList.add('kcustom');if(holder==='project'&&color&&!used)b.classList.add('kunused');
+  function swatch(color,holder,idx,used){const b=document.createElement('button');b.type='button';b.className='kswatch';b.style.background=color||'var(--cell)';b.setAttribute('aria-label',color||'Empty color slot');b.setAttribute('aria-pressed',String(!!color&&norm(color)===norm(selected)));b.title=(color||'Empty slot')+(holder==='project'&&!used?' (not used in project)':'');if(color&&norm(color)===norm(selected))b.classList.add('selected');if(holder==='custom')b.classList.add('kcustom');if(holder==='project'&&color&&!used)b.classList.add('kunused');
     b.addEventListener('click',e=>{if(e.ctrlKey)return;if(color)apply(color);else if(holder==='custom')saveAt(idx)});
     b.addEventListener('dblclick',e=>{if(e.ctrlKey&&holder!=='basic'){e.preventDefault();remove(holder,idx)}});
     b.addEventListener('pointerdown',e=>{if(!e.ctrlKey||e.button!==0||!color||holder==='basic')return;drag={holder,idx,color,pointer:e.pointerId,startX:e.clientX,startY:e.clientY,active:false};});
@@ -3831,7 +3832,7 @@ init();
     p.splice(0,p.length,...kept);
     render();
   }
-  function render(){const used=new Set(usedColors()),p=palette();$k('kBasic').replaceChildren(...basic.map((c,i)=>swatch(c,'basic',i,true)));$k('kCustom').replaceChildren(...manual.map((c,i)=>swatch(c,'custom',i,true)));
+  function render(){const used=new Set(usedColors()),p=palette(),tones=$k('kBasic');if(!tones.children.length)tones.replaceChildren(...basic.map((c,i)=>swatch(c,'basic',i,true)));for(let i=0;i<basic.length;i++){const active=basic[i]===selected;tones.children[i].classList.toggle('selected',active);tones.children[i].setAttribute('aria-pressed',String(active));tones.children[i].tabIndex=active||i===0&&!basic.includes(selected)?0:-1;}$k('kCustom').replaceChildren(...manual.map((c,i)=>swatch(c,'custom',i,true)));
     const project=$k('kProject');project.replaceChildren(...p.map((c,i)=>swatch(c,'project',i,used.has(c))));
     const none=document.createElement('button');none.type='button';none.id='kNone';none.className='kswatch knone';none.textContent='×';
     const channel=target&&(['fillC','swFill'].includes(target.id)?'fill':['strokeC','swStroke'].includes(target.id)?'stroke':null);
@@ -3851,9 +3852,9 @@ init();
     let h=0;if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h=(h*60+360)%360}
     return [h,mx?d/mx:0,mx];
   }
-  function setSelected(color,commit=true){
+  function setSelected(color,commit=true,preserveHSV=false){
     if(!valid(color))return;
-    selected=norm(color);[hue,sat,val]=rgbToHsv(selected);
+    selected=norm(color);if(!preserveHSV){const next=rgbToHsv(selected);if(next[1]>0)hue=next[0];sat=next[1];val=next[2];}
     $k('kHue').value=String(Math.round(hue));$k('kPreview').style.background=selected;$k('kHex').value=selected;
     if(commit&&target){
       target.value=selected;
@@ -3872,22 +3873,41 @@ init();
   window.kroganSyncProjectPalette=()=>syncUsed();
   function close(){lab.classList.remove('on');target=null}
   function hsv(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(Math.min(k,4-k,1),0)))};return '#'+[f(5),f(3),f(1)].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()}
-  function drawSpectrum(){const cv=$k('kSpectrum'),ctx=cv.getContext('2d'),w=cv.width,hh=cv.height,img=ctx.createImageData(w,hh);for(let y=0;y<hh;y++)for(let x=0;x<w;x++){const hex=hsv(hue,x/(w-1),1-y/(hh-1)),i=(y*w+x)*4;img.data[i]=parseInt(hex.slice(1,3),16);img.data[i+1]=parseInt(hex.slice(3,5),16);img.data[i+2]=parseInt(hex.slice(5,7),16);img.data[i+3]=255}ctx.putImageData(img,0,0)}
+  function drawSpectrum(){
+    const cv=$k('kSpectrum'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;
+    ctx.fillStyle=hsv(hue,1,1);ctx.fillRect(0,0,w,h);
+    const white=ctx.createLinearGradient(0,0,w,0);white.addColorStop(0,'#fff');white.addColorStop(1,'#ffffff00');ctx.fillStyle=white;ctx.fillRect(0,0,w,h);
+    const black=ctx.createLinearGradient(0,0,0,h);black.addColorStop(0,'#00000000');black.addColorStop(1,'#000');ctx.fillStyle=black;ctx.fillRect(0,0,w,h);
+    ctx.beginPath();ctx.arc(sat*(w-1),(1-val)*(h-1),5,0,Math.PI*2);ctx.strokeStyle='#111';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    cv.setAttribute('aria-valuenow',String(Math.round(sat*100)));cv.setAttribute('aria-valuetext',Math.round(sat*100)+'% saturation, '+Math.round(val*100)+'% brightness');
+  }
   function open(input){syncUsed();target=input;selected=valid(input.value)?norm(input.value):'#FFFFFF';[hue,sat,val]=rgbToHsv(selected);$k('kHue').value=String(Math.round(hue));render();lab.classList.add('on');const r=input.getBoundingClientRect(),width=286;lab.style.left=Math.max(8,Math.min(r.left,innerWidth-width-8))+'px';lab.style.top=Math.max(8,Math.min(r.bottom+5,innerHeight-lab.offsetHeight-8))+'px'}
   let swatchPress=false;
-  document.addEventListener('pointerdown',e=>{const input=e.target.closest?.('input[type="color"]');if(input&&!lab.contains(input)){swatchPress=true;e.preventDefault();e.stopImmediatePropagation();open(input);return}swatchPress=false},true);
+  document.addEventListener('pointerdown',e=>{const input=e.target.closest?.('input[type="color"]');if(input&&!lab.contains(input)){if(nativeColorPicker()){swatchPress=false;close();return;}swatchPress=true;e.preventDefault();e.stopImmediatePropagation();open(input);return}swatchPress=false},true);
   document.addEventListener('pointermove',e=>{if(drag&&drag.pointer===e.pointerId&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>6)drag.active=true},true);
   document.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;if(!d.active)return;const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.kswatch');const parent=hit?.parentElement;const holder=parent?.id==='kCustom'?'custom':parent?.id==='kProject'?'project':null;if(holder){const idx=[...parent.children].indexOf(hit);insert(holder,idx,d.color,d)}e.preventDefault()},true);
-  document.addEventListener('click',e=>{const input=e.target.closest?.('input[type="color"]');if(input&&!lab.contains(input)){e.preventDefault();e.stopImmediatePropagation();if(!swatchPress)open(input);swatchPress=false;return}if(swatchPress){swatchPress=false;e.preventDefault();e.stopImmediatePropagation();return}if(lab.classList.contains('on')&&!lab.contains(e.target))close()},true);
+  document.addEventListener('click',e=>{const input=e.target.closest?.('input[type="color"]');if(input&&!lab.contains(input)){if(nativeColorPicker()){swatchPress=false;close();return;}e.preventDefault();e.stopImmediatePropagation();if(!swatchPress)open(input);swatchPress=false;return}if(swatchPress){swatchPress=false;e.preventDefault();e.stopImmediatePropagation();return}if(lab.classList.contains('on')&&!lab.contains(e.target))close()},true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&lab.classList.contains('on')){e.stopImmediatePropagation();close()}},true);
   $k('kColorClose').addEventListener('click',close);
-  $k('kHue').addEventListener('input',e=>{hue=Number(e.target.value);setSelected(hsv(hue,sat,val),true)});
+  lab.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')e.stopPropagation();});
+  $k('kBasic').addEventListener('keydown',e=>{
+    const buttons=[...$k('kBasic').children],index=buttons.indexOf(e.target);if(index<0)return;
+    const steps={ArrowLeft:-1,ArrowRight:1,ArrowUp:-12,ArrowDown:12};let next;
+    if(e.key in steps)next=Math.max(0,Math.min(basic.length-1,index+steps[e.key]));else if(e.key==='Home')next=0;else if(e.key==='End')next=basic.length-1;else return;
+    e.preventDefault();e.stopPropagation();apply(basic[next]);buttons[next].focus({preventScroll:true});
+  });
+  $k('kHue').addEventListener('input',e=>{hue=Number(e.target.value);setSelected(hsv(hue,sat,val),true,true)});
   const spectrum=$k('kSpectrum');
-  function spectrumPick(e){const r=spectrum.getBoundingClientRect();sat=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));val=1-Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));setSelected(hsv(hue,sat,val),true)}
-  spectrum.addEventListener('pointerdown',e=>{spectrum.setPointerCapture(e.pointerId);spectrumPick(e)});
+  function spectrumPick(e){const r=spectrum.getBoundingClientRect();sat=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));val=1-Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));setSelected(hsv(hue,sat,val),true,true)}
+  spectrum.addEventListener('pointerdown',e=>{spectrum.focus({preventScroll:true});spectrum.setPointerCapture(e.pointerId);spectrumPick(e)});
   spectrum.addEventListener('pointermove',e=>{if(spectrum.hasPointerCapture(e.pointerId))spectrumPick(e)});
   spectrum.addEventListener('pointerup',e=>{if(spectrum.hasPointerCapture(e.pointerId))spectrum.releasePointerCapture(e.pointerId)});
   spectrum.addEventListener('pointercancel',e=>{if(spectrum.hasPointerCapture(e.pointerId))spectrum.releasePointerCapture(e.pointerId)});
+  spectrum.addEventListener('keydown',e=>{
+    const step=e.shiftKey ? .1 : .01;
+    if(e.key==='ArrowLeft')sat=Math.max(0,sat-step);else if(e.key==='ArrowRight')sat=Math.min(1,sat+step);else if(e.key==='ArrowUp')val=Math.min(1,val+step);else if(e.key==='ArrowDown')val=Math.max(0,val-step);else return;
+    e.preventDefault();e.stopPropagation();setSelected(hsv(hue,sat,val),true,true);
+  });
   $k('kApply').addEventListener('click',()=>apply($k('kHex').value));$k('kHex').addEventListener('keydown',e=>{if(e.key==='Enter')apply(e.target.value)});$k('kSave').addEventListener('click',()=>saveAt(manual.findIndex(x=>!x)));
 })();
 })();

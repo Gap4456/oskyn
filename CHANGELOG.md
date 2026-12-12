@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Redesigned desktop Color Lab with a light-to-dark tone grid, visible hue spectrum and larger saturation/brightness square with a selection marker and keyboard controls. Preserve Hue through black/white and retain HEX, Custom/Project colours and None. iPhone/iPad and mobile colour inputs use their native picker.
+
 - New sharp rectangles store four nodes. Shaper toggles are view-only; actual corner rounding adds only needed endpoints and zero rounding restores four. Rectangle Shape Tween uses virtual corner correspondence, preparing connected keyframes atomically without storing duplicate nodes in sharp endpoints. Reset also normalizes legacy editable sharp rectangles.
 
 - Fixed direct Node-tool dragging of sharp Shaper rectangle corners: coincident endpoints on a zero-length edge move together instead of leaving a false extra corner behind. Node identities, Shape Tween, mixed node selection and Record are preserved.
