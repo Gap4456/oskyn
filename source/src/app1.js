@@ -662,7 +662,7 @@ function fitView() {
     return;
   }
   const z = Math.min((stageW - m * 2) / S.doc.w, (stageH - m * 2) / S.doc.h);
-  S.view.z = clamp(z, 0.05, 8);
+  S.view.z = clamp(z, 0.05, 32);
   S.view.px = (stageW - S.doc.w * S.view.z) / 2; S.view.py = (stageH - S.doc.h * S.view.z) / 2;
   S.autoFit = true;
   updateZoom(); invalidate();
@@ -783,6 +783,20 @@ function drawFrameObjs(ctx, f, opt) {
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
 }
+let stageChecks;
+function checkerFill(ctx, z) {
+  if (!stageChecks) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 20;
+    const brush = tile.getContext('2d');
+    brush.fillStyle = '#eeeeee'; brush.fillRect(0, 0, 20, 20);
+    brush.fillStyle = '#cccccc';
+    brush.fillRect(0, 0, 10, 10); brush.fillRect(10, 10, 10, 10);
+    stageChecks = ctx.createPattern(tile, 'repeat');
+  }
+  stageChecks.setTransform(new DOMMatrix().scale(1 / z));
+  return stageChecks;
+}
 function renderStage() {
   if (!S.doc) return;
   mirrorSync();
@@ -793,9 +807,9 @@ function renderStage() {
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * S.view.px, dpr * S.view.py);
   ctx.save();
   const inSym = S.edit.length > 0;
-  if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.bg; ctx.fillRect(0, 0, d.w, d.h); }
+  if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   ctx.restore();
-  if (!inSym) { ctx.fillStyle = d.bg; ctx.fillRect(0, 0, d.w, d.h); }
+  if (!inSym) { ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); }
   drawFrameObjs(ctx, S.frame, { ghosts: !S.playing, editorZones: true });
   if(MIR.active&&!MIR.id&&!S.playing)mirrorPreview(ctx);

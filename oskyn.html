@@ -822,14 +822,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <h3>Document</h3>
       <div class="row"><span>Name</span><div class="ctl"><input type="text" id="dname"></div></div>
       <div class="grid2">
-        <label>W<input type="number" id="dw" min="16" max="4096"></label><label>H<input type="number" id="dh" min="16" max="4096"></label>
+        <label>W<input type="number" id="dw" min="8" max="4096"></label><label>H<input type="number" id="dh" min="8" max="4096"></label>
         <label>fps<input type="number" id="dfps" min="1" max="120"></label><label>Fr<input type="number" id="dframes" min="1" max="2000"></label>
       </div>
-      <div class="mini" style="margin-top:6px"><button id="dHD" type="button" title="Set document to 1920 × 1080 pixels">HD</button></div>
+      <div class="mini" style="margin-top:6px"><button id="dHD" type="button" title="Set document to 1920 × 1080 pixels">HD</button><button type="button" id="dOriginal" title="640 × 360">Original</button><button type="button" id="dSprite">Sprite Sheeter</button></div>
       <div class="row" style="margin-top:8px"><span>Scripts</span><div class="ctl"><select id="dlang" aria-label="Script language"><option value="js">JavaScript</option><option value="as1">ActionScript 1/2</option></select></div></div>
       <div id="dscenesRow" style="display:none"><div class="row"><span>Scenes</span><div class="ctl" id="dscenes" style="flex-wrap:wrap;gap:4px"></div></div></div>
       <div class="row"><span>Pasteboard</span><div class="ctl"><input type="color" id="pbg" aria-label="Pasteboard colour"><button class="tbtn" id="pbgReset" title="Back to the theme colour">Reset</button></div></div>
-      <div class="row" style="margin-top:8px"><span>Stage</span><div class="ctl"><input type="color" id="dbg" aria-label="Stage colour"></div></div>
+      <div class="row" style="margin-top:8px"><span>Stage</span><div class="ctl"><input type="checkbox" id="stageOn" checked title="Show stage colour. Uncheck for transparency." aria-label="Show stage colour"><input type="color" id="dbg" aria-label="Stage colour"></div></div>
       <div class="row"><span>Onion skin</span><div class="ctl"><input type="checkbox" id="onionOn" aria-label="Onion skin"></div></div>
       <div class="grid2 doc-onion-counts">
         <label>Before<input type="number" id="onionB" min="0" max="10" title="Frames before" aria-label="Onion skin frames before"></label>
@@ -1516,7 +1516,7 @@ function mkDoc() {
   return { w: 640, h: 360, fps: 24, bg: '#FFFFFF', frames: 48, layers: [l], lib: {}, sounds: {}, images: {} };
 }
 function normalizeDoc(d) {
-  d.w = clamp(+d.w || 640, 16, 4096); d.h = clamp(+d.h || 360, 16, 4096);
+  d.w = clamp(+d.w || 640, 8, 4096); d.h = clamp(+d.h || 360, 8, 4096);
   d.lib = d.lib || {}; d.sounds = d.sounds || {}; d.images = d.images || {};
   d.fps = clamp(+d.fps || 24, 1, 120); d.bg = /^(#[0-9a-f]{3,8}|transparent)$/i.test(String(d.bg || '')) ? String(d.bg) : '#FFFFFF'; d.frames = clamp(Math.round(+d.frames || 1), 1, 900);
   if (!Array.isArray(d.layers) || !d.layers.length) d.layers = [mkLayer('Layer 1')];
@@ -5631,7 +5631,7 @@ function fitView() {
     return;
   }
   const z = Math.min((stageW - m * 2) / S.doc.w, (stageH - m * 2) / S.doc.h);
-  S.view.z = clamp(z, 0.05, 8);
+  S.view.z = clamp(z, 0.05, 32);
   S.view.px = (stageW - S.doc.w * S.view.z) / 2; S.view.py = (stageH - S.doc.h * S.view.z) / 2;
   S.autoFit = true;
   updateZoom(); invalidate();
@@ -5752,6 +5752,20 @@ function drawFrameObjs(ctx, f, opt) {
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
 }
+let stageChecks;
+function checkerFill(ctx, z) {
+  if (!stageChecks) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 20;
+    const brush = tile.getContext('2d');
+    brush.fillStyle = '#eeeeee'; brush.fillRect(0, 0, 20, 20);
+    brush.fillStyle = '#cccccc';
+    brush.fillRect(0, 0, 10, 10); brush.fillRect(10, 10, 10, 10);
+    stageChecks = ctx.createPattern(tile, 'repeat');
+  }
+  stageChecks.setTransform(new DOMMatrix().scale(1 / z));
+  return stageChecks;
+}
 function renderStage() {
   if (!S.doc) return;
   mirrorSync();
@@ -5762,9 +5776,9 @@ function renderStage() {
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * S.view.px, dpr * S.view.py);
   ctx.save();
   const inSym = S.edit.length > 0;
-  if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.bg; ctx.fillRect(0, 0, d.w, d.h); }
+  if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   ctx.restore();
-  if (!inSym) { ctx.fillStyle = d.bg; ctx.fillRect(0, 0, d.w, d.h); }
+  if (!inSym) { ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); }
   drawFrameObjs(ctx, S.frame, { ghosts: !S.playing, editorZones: true });
   if(MIR.active&&!MIR.id&&!S.playing)mirrorPreview(ctx);
@@ -11219,6 +11233,8 @@ function refreshProps() {
     const box = $('#dscenes'), key = sc.map((x) => x.f + ':' + x.n).join('|');
     $('#dscenesRow').style.display = sc.length > 1 ? '' : 'none';
     if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = ''; for (const x of sc) { const b = document.createElement('button'); b.className = 'mbtn'; b.textContent = x.n; b.title = 'Go to frame ' + fnum(x.f); b.addEventListener('click', () => setFrame(x.f)); box.appendChild(b); } } }
+  $('#stageOn').checked = !d.stageTransparent;
+  $('#dbg').disabled = !!d.stageTransparent;
   setVal($('#dname'), d.name || 'My animation'); setVal($('#dw'), d.w); setVal($('#dh'), d.h); setVal($('#dfps'), d.fps); setVal($('#dframes'), d.frames); setVal($('#dbg'), /^#[0-9a-f]{6}$/i.test(d.bg) ? d.bg : '#ffffff'); setVal($('#pbg'), /^#[0-9a-f]{6}$/i.test(S.editBg || CSSV.pasteboard) ? (S.editBg || CSSV.pasteboard) : '#c9ced8');
   syncStyleUI();
   trackSelTab(sels); refreshAlignUI(sels.length); renderLibrary();
@@ -11476,12 +11492,35 @@ function bindProps() {
     if (S.frame >= S.doc.frames) S.frame = S.doc.frames - 1;
     refreshAll(); if (key === 'w' || key === 'h') fitView();
   });
-  docNum('dw', 'w', 16, 4096); docNum('dh', 'h', 16, 4096); docNum('dfps', 'fps', 1, 120); docNum('dframes', 'frames', 1, 900);
-  on('#dHD', 'click', () => {
-    if (S.doc.w === 1920 && S.doc.h === 1080) return;
+  docNum('dw', 'w', 8, 4096); docNum('dh', 'h', 8, 4096); docNum('dfps', 'fps', 1, 120); docNum('dframes', 'frames', 1, 900);
+  function setStageSize(w, h) {
+    if (S.doc.w !== w || S.doc.h !== h) {
+      pushUndo();
+      Object.assign(S.doc, { w, h });
+      refreshAll();
+    }
+    fitView();
+  }
+  on('#dHD', 'click', () => setStageSize(1920, 1080));
+  on('#dOriginal', 'click', () => setStageSize(640, 360));
+  on('#dSprite', 'click', () => {
+    const sizes = [8,16,20,24,32,40,48,64,80,96,128,160,192,256,320,384,512,1024];
+    const body = openModal('Sprite Sheeter',
+      '<p class="hint">Choose a square stage in pixels. Artwork keeps its size and position.</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' +
+      sizes.map(n => '<button class="btn" data-side="' + n + '">' + n + ' × ' + n + '</button>').join('') +
+      '</div>', [{label:'Cancel'}]);
+    for (const btn of body.querySelectorAll('[data-side]')) btn.onclick = () => {
+      closeModal();
+      setStageSize(+btn.dataset.side, +btn.dataset.side);
+    };
+  });
+  on('#stageOn', 'change', e => {
     pushUndo();
-    S.doc.w = 1920; S.doc.h = 1080;
-    refreshAll(); fitView();
+    S.doc.stageTransparent = !e.target.checked;
+    if (!XS) XS = loadXS();
+    for (const key of ['img','seq','sheet']) XS[key].transp = S.doc.stageTransparent;
+    refreshAll();
   });
   try { const v = sessionPrefs.getItem('os_pbg'); if (/^#[0-9a-f]{6}$/i.test(v || '')) S.editBg = v; } catch (_) {}
   on('#pbg', 'input', (e) => { S.editBg = e.target.value; try { sessionPrefs.setItem('os_pbg', S.editBg); } catch (_) {} invalidate(); });
@@ -12815,7 +12854,7 @@ function xBodyHTML(f) {
     + fSize() + fRow('Quality', fNum('img.quality', 1, 100, 64) + ' %', 'img.type=jpeg')
     + fChk('img.transp', 'Transparent background', 'img.type!=jpeg');
   if (f === 'sheet') return fSize() + fRange('sheet')
-    + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' (0 = automatic)')
+    + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' <strong style="font:900 32px/1 system-ui;-webkit-text-stroke:1.6px currentColor;vertical-align:middle" title="1188 · Square root · Automatic layout">√</strong> 0 = Auto')
     + fChk('sheet.transp', 'Transparent background')
     + '<p class="hint">Size applies to each frame. Frames run left to right, then top to bottom.</p>';
   if (f === 'seq') return fRow('Type', fSel('seq.type', [['png', 'PNG'], ['jpeg', 'JPEG']]))
@@ -12918,6 +12957,9 @@ function openExport(fmt) {
   exitAllSyms();
   if (!XS) XS = loadXS();
   if (fmt) XS.fmt = fmt;
+  if (typeof S.doc.stageTransparent === "boolean") {
+    for (const key of ['img','seq','sheet']) XS[key].transp = S.doc.stageTransparent;
+  }
   xSndBytes = Object.values(S.doc.sounds || {}).reduce((a, s) => a + (s.size || 0), 0);
   $('#modal').classList.add('wide');
   const body = openModal('Export', '<div class="xd"><div class="xlist" role="tablist" aria-label="Export format">' + XFMT.map((f) => '<button role="tab" data-xf="' + f.id + '"><b>' + f.n + '</b><em>' + f.d + '</em></button>').join('') + '</div><div class="xopts"><div class="xr"><span>File name</span><div class="xc"><input type="text" id="xName" spellcheck="false" aria-label="File name"></div></div><div id="xFields"></div><p class="hint" id="xInfo" style="margin-top:10px"></p></div></div>',

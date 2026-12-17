@@ -611,7 +611,7 @@ function mkDoc() {
   return { w: 640, h: 360, fps: 24, bg: '#FFFFFF', frames: 48, layers: [l], lib: {}, sounds: {}, images: {} };
 }
 function normalizeDoc(d) {
-  d.w = clamp(+d.w || 640, 16, 4096); d.h = clamp(+d.h || 360, 16, 4096);
+  d.w = clamp(+d.w || 640, 8, 4096); d.h = clamp(+d.h || 360, 8, 4096);
   d.lib = d.lib || {}; d.sounds = d.sounds || {}; d.images = d.images || {};
   d.fps = clamp(+d.fps || 24, 1, 120); d.bg = /^(#[0-9a-f]{3,8}|transparent)$/i.test(String(d.bg || '')) ? String(d.bg) : '#FFFFFF'; d.frames = clamp(Math.round(+d.frames || 1), 1, 900);
   if (!Array.isArray(d.layers) || !d.layers.length) d.layers = [mkLayer('Layer 1')];

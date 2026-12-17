@@ -6,6 +6,14 @@ const fs = require('fs'), assert = require('assert/strict'), { chromium } = requ
   try {
     const page = await browser.newPage();
     await page.setContent(html.slice(0,i) + 'window.T={S,openExport,startExport,XS:()=>XS,exportLimit}; saveFile=(name,data)=>window.out=data;' + html.slice(i));
+    await page.getByText("Doc", {exact:true}).first().click();
+    await page.click("#stageOn");
+    await page.click("#dSprite");
+    await page.click('[data-side="20"]');
+    assert.equal(await page.inputValue("#dw"), "20");
+    assert.equal(await page.evaluate(() => T.S.doc.stageTransparent), true);
+    await page.click("#dOriginal");
+    assert.equal(await page.inputValue("#dw"), "640");
     const pixels = await page.evaluate(async () => {
       Object.assign(T.S.doc, {w:64,h:48,frames:4,bg:'#112233'});
       T.openExport('sheet');

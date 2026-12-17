@@ -950,6 +950,8 @@ function refreshProps() {
     const box = $('#dscenes'), key = sc.map((x) => x.f + ':' + x.n).join('|');
     $('#dscenesRow').style.display = sc.length > 1 ? '' : 'none';
     if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = ''; for (const x of sc) { const b = document.createElement('button'); b.className = 'mbtn'; b.textContent = x.n; b.title = 'Go to frame ' + fnum(x.f); b.addEventListener('click', () => setFrame(x.f)); box.appendChild(b); } } }
+  $('#stageOn').checked = !d.stageTransparent;
+  $('#dbg').disabled = !!d.stageTransparent;
   setVal($('#dname'), d.name || 'My animation'); setVal($('#dw'), d.w); setVal($('#dh'), d.h); setVal($('#dfps'), d.fps); setVal($('#dframes'), d.frames); setVal($('#dbg'), /^#[0-9a-f]{6}$/i.test(d.bg) ? d.bg : '#ffffff'); setVal($('#pbg'), /^#[0-9a-f]{6}$/i.test(S.editBg || CSSV.pasteboard) ? (S.editBg || CSSV.pasteboard) : '#c9ced8');
   syncStyleUI();
   trackSelTab(sels); refreshAlignUI(sels.length); renderLibrary();
@@ -1207,12 +1209,35 @@ function bindProps() {
     if (S.frame >= S.doc.frames) S.frame = S.doc.frames - 1;
     refreshAll(); if (key === 'w' || key === 'h') fitView();
   });
-  docNum('dw', 'w', 16, 4096); docNum('dh', 'h', 16, 4096); docNum('dfps', 'fps', 1, 120); docNum('dframes', 'frames', 1, 900);
-  on('#dHD', 'click', () => {
-    if (S.doc.w === 1920 && S.doc.h === 1080) return;
+  docNum('dw', 'w', 8, 4096); docNum('dh', 'h', 8, 4096); docNum('dfps', 'fps', 1, 120); docNum('dframes', 'frames', 1, 900);
+  function setStageSize(w, h) {
+    if (S.doc.w !== w || S.doc.h !== h) {
+      pushUndo();
+      Object.assign(S.doc, { w, h });
+      refreshAll();
+    }
+    fitView();
+  }
+  on('#dHD', 'click', () => setStageSize(1920, 1080));
+  on('#dOriginal', 'click', () => setStageSize(640, 360));
+  on('#dSprite', 'click', () => {
+    const sizes = [8,16,20,24,32,40,48,64,80,96,128,160,192,256,320,384,512,1024];
+    const body = openModal('Sprite Sheeter',
+      '<p class="hint">Choose a square stage in pixels. Artwork keeps its size and position.</p>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' +
+      sizes.map(n => '<button class="btn" data-side="' + n + '">' + n + ' × ' + n + '</button>').join('') +
+      '</div>', [{label:'Cancel'}]);
+    for (const btn of body.querySelectorAll('[data-side]')) btn.onclick = () => {
+      closeModal();
+      setStageSize(+btn.dataset.side, +btn.dataset.side);
+    };
+  });
+  on('#stageOn', 'change', e => {
     pushUndo();
-    S.doc.w = 1920; S.doc.h = 1080;
-    refreshAll(); fitView();
+    S.doc.stageTransparent = !e.target.checked;
+    if (!XS) XS = loadXS();
+    for (const key of ['img','seq','sheet']) XS[key].transp = S.doc.stageTransparent;
+    refreshAll();
   });
   try { const v = sessionPrefs.getItem('os_pbg'); if (/^#[0-9a-f]{6}$/i.test(v || '')) S.editBg = v; } catch (_) {}
   on('#pbg', 'input', (e) => { S.editBg = e.target.value; try { sessionPrefs.setItem('os_pbg', S.editBg); } catch (_) {} invalidate(); });
@@ -2546,7 +2571,7 @@ function xBodyHTML(f) {
     + fSize() + fRow('Quality', fNum('img.quality', 1, 100, 64) + ' %', 'img.type=jpeg')
     + fChk('img.transp', 'Transparent background', 'img.type!=jpeg');
   if (f === 'sheet') return fSize() + fRange('sheet')
-    + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' (0 = automatic)')
+    + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' <strong style="font:900 32px/1 system-ui;-webkit-text-stroke:1.6px currentColor;vertical-align:middle" title="1188 · Square root · Automatic layout">√</strong> 0 = Auto')
     + fChk('sheet.transp', 'Transparent background')
     + '<p class="hint">Size applies to each frame. Frames run left to right, then top to bottom.</p>';
   if (f === 'seq') return fRow('Type', fSel('seq.type', [['png', 'PNG'], ['jpeg', 'JPEG']]))
@@ -2649,6 +2674,9 @@ function openExport(fmt) {
   exitAllSyms();
   if (!XS) XS = loadXS();
   if (fmt) XS.fmt = fmt;
+  if (typeof S.doc.stageTransparent === "boolean") {
+    for (const key of ['img','seq','sheet']) XS[key].transp = S.doc.stageTransparent;
+  }
   xSndBytes = Object.values(S.doc.sounds || {}).reduce((a, s) => a + (s.size || 0), 0);
   $('#modal').classList.add('wide');
   const body = openModal('Export', '<div class="xd"><div class="xlist" role="tablist" aria-label="Export format">' + XFMT.map((f) => '<button role="tab" data-xf="' + f.id + '"><b>' + f.n + '</b><em>' + f.d + '</em></button>').join('') + '</div><div class="xopts"><div class="xr"><span>File name</span><div class="xc"><input type="text" id="xName" spellcheck="false" aria-label="File name"></div></div><div id="xFields"></div><p class="hint" id="xInfo" style="margin-top:10px"></p></div></div>',
