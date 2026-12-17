@@ -1226,8 +1226,12 @@ function bindProps() {
       '<p class="hint">Choose a square stage in pixels. Artwork keeps its size and position.</p>' +
       '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' +
       sizes.map(n => '<button class="btn" data-side="' + n + '">' + n + ' × ' + n + '</button>').join('') +
-      '</div>', [{label:'Cancel'}]);
+      '</div><p><label><input id="spriteGrid" type="checkbox" checked> Use centered 8 px grid</label></p>', [{label:'Cancel'}]);
     for (const btn of body.querySelectorAll('[data-side]')) btn.onclick = () => {
+      if ($('#spriteGrid').checked) {
+        Object.assign(GRID,{unit:'px',px:8,origin:'center',visible:true,axes:true});
+        gridSave();gridSync();
+      }
       closeModal();
       setStageSize(+btn.dataset.side, +btn.dataset.side);
     };

@@ -140,7 +140,7 @@ const spritePivot = (() => {
     const p = point(), step = e.shiftKey ? 10 : 1;
     write({x:p.x+delta[0]*step,y:p.y+delta[1]*step});
   },true);
-  return {render, tabChanged(id) {
+  return {point, render, tabChanged(id) {
     if (id !== 'doc' && editing()) changeMode('visible');
     if (id === 'doc') invalidate();
   }};

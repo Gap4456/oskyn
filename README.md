@@ -26,7 +26,7 @@ Selection mode shows compact **b f B F G U** buttons after Flip/Rotate: lower/ra
 
 Selection mode adds **H** (Hide) and **S** (Show) buttons; no new keyboard shortcuts are assigned. H hides the selected set as one step, or the next front visible object on the current unlocked layer when nothing is selected. S restores the last hidden set first, without selecting it. A dashed-outline button appears after H/S only while actual hidden objects exist in this editing context. Click it to show/hide thin non-interactive outlines; its dimmed icon and subtle background indicate outlines are on. Right-click S still offers **Show all hidden** and the same outline toggle. Each open project and scene/symbol editing context has its own temporary stack. Hiding changes only the editor view and picking; saved artwork, layer order, Preview and exports retain the objects. Show them again before closing if you want to inspect them; the hide stack is not saved in project files.
 
-The grid starts at **0.5 cm**; the existing Grid size controls remain available.
+Grid settings offer centimetres and pixels (0.25–32 px), with origin at Top Left, Center or Sprite Pivot. Snap follows visible lines. Sprite Sheeter offers a centered 8 px grid. Grid preferences apply across the editor session.
 
 ## Symbols and node editing
 

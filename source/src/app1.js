@@ -680,15 +680,22 @@ const s2w = (x, y) => ({ x: (x - S.view.px) / S.view.z, y: (y - S.view.py) / S.v
 
 /* ---------- editor-only drawing grid (CSS cm at 96 dpi) ---------- */
 const GRID_CM = [0.5, 1, 2, 4, 8, 16];
-const GRID = { visible: false, snap: false, cm: 0.5, color: '#4A90E2' };
+const GRID_PX = [32,16,8,4,2,1,0.5,0.25];
+const GRID = { unit:'cm', px:8, origin:'corner', axes:true, major:true, axisColor:'#884bea', visible: false, snap: false, cm: 0.5, color: '#4A90E2' };
 try {
   const saved = JSON.parse(sessionPrefs.getItem('onionskyn.grid') || '{}');
+  if (saved.unit === 'px') GRID.unit = 'px';
+  if (GRID_PX.includes(saved.px)) GRID.px = saved.px;
+  if (['center','pivot'].includes(saved.origin)) GRID.origin = saved.origin;
+  if (/^#[0-9a-f]{6}$/i.test(saved.axisColor)) GRID.axisColor = saved.axisColor;
+  GRID.axes = saved.axes !== false;
+  GRID.major = saved.major !== false;
   GRID.visible = saved.visible === true;
   if (GRID_CM.includes(saved.cm)) GRID.cm = saved.cm;
   if (/^#[0-9a-f]{6}$/i.test(saved.color)) GRID.color = saved.color;
 } catch (_) {}
 function gridSave() {
-  try { sessionPrefs.setItem('onionskyn.grid', JSON.stringify({ visible: GRID.visible, cm: GRID.cm, color: GRID.color })); } catch (_) {}
+  try { sessionPrefs.setItem('onionskyn.grid', JSON.stringify({...GRID, snap:undefined})); } catch (_) {}
 }
 function gridSync() {
   $('#bGrid').setAttribute('aria-pressed', String(GRID.visible));
@@ -696,49 +703,91 @@ function gridSync() {
   $('#bGridSnap').setAttribute('aria-pressed', String(GRID.visible && GRID.snap));
   $('#bGridSnap').title = GRID.visible ? 'Snap nodes, line ends, ellipse centres and shape corners to the visible grid' : 'Show Grid first to enable snapping';
 }
+function gridOrigin() {
+  if (S.edit.length || GRID.origin === 'corner') return {x:0,y:0};
+  if (GRID.origin === 'pivot') return spritePivot.point();
+  return {x:S.doc.w/2,y:S.doc.h/2};
+}
 function gridStep() {
-  let step = GRID.cm * 96 / 2.54;
-  // At distant zoom levels, snap to the coarser lines that remain visible.
-  while (step * S.view.z < 6) step *= 5;
+  const pixels = GRID.unit === 'px';
+  let step = pixels ? GRID.px : GRID.cm * 96 / 2.54;
+  while (step * S.view.z < (pixels ? 2 : 6)) step *= pixels ? 2 : 5;
   return step;
 }
 function gridPoint(w) {
   if (!GRID.visible || !GRID.snap) return w;
-  const step = gridStep();
-  return { x: Math.round(w.x / step) * step, y: Math.round(w.y / step) * step };
+  const step = gridStep(), o = gridOrigin();
+  const align = (v, base) => base + Math.round((v-base)/step)*step;
+  return {x:align(w.x,o.x), y:align(w.y,o.y)};
 }
 function drawGrid(ctx) {
   if (!GRID.visible || S.playing) return;
-  const z = S.view.z, step = gridStep(), v = S.view;
+  const z = S.view.z, step = gridStep(), v = S.view, o = gridOrigin();
   let x0 = -v.px / z, y0 = -v.py / z, x1 = (stageW - v.px) / z, y1 = (stageH - v.py) / z;
   if (!S.edit.length) { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(S.doc.w, x1); y1 = Math.min(S.doc.h, y1); }
   if (x1 < x0 || y1 < y0) return;
-  ctx.save(); ctx.strokeStyle = GRID.color; ctx.lineWidth = 1 / z;
-  for (const major of [false, true]) {
-    ctx.globalAlpha = major ? 0.48 : 0.22; ctx.beginPath();
-    for (let i = Math.ceil(x0 / step); i <= Math.floor(x1 / step); i++) {
-      if ((i % 5 === 0) !== major) continue;
-      ctx.moveTo(i * step, y0); ctx.lineTo(i * step, y1);
+  const interval = GRID.unit === 'px' ? 4 : 5;
+  ctx.save();
+  for (let level=0;level<3;level++) {
+    ctx.strokeStyle = level===2 ? GRID.axisColor : GRID.color;
+    ctx.globalAlpha = [step*z<4 ? .14 : .25,.48,.85][level];
+    ctx.lineWidth = (level===2 ? 1.5 : 1)/z;
+    ctx.beginPath();
+    function lines(lo,hi,base,vertical) {
+      const first = Math.ceil((lo-base)/step);
+      // Bound the loop by viewport size, including for off-stage pivots.
+      const count = Math.ceil((hi-lo)/step)+1;
+      for(let j=0;j<count;j++){
+        const i=first+j, p=base+i*step;
+        if(p<lo || p>hi) continue;
+        const style = GRID.axes && i===0 ? 2 : GRID.major && i%interval===0 ? 1 : 0;
+        if(style!==level) continue;
+        if(vertical){ctx.moveTo(p,y0);ctx.lineTo(p,y1);}
+        else {ctx.moveTo(x0,p);ctx.lineTo(x1,p);}
+      }
     }
-    for (let i = Math.ceil(y0 / step); i <= Math.floor(y1 / step); i++) {
-      if ((i % 5 === 0) !== major) continue;
-      ctx.moveTo(x0, i * step); ctx.lineTo(x1, i * step);
-    }
+    lines(x0,x1,o.x,true);
+    lines(y0,y1,o.y,false);
     ctx.stroke();
   }
   ctx.restore();
 }
 function openGridOptions() {
-  const body = openModal('Grid settings',
-    '<div class="row"><label for="gridSize">Square size</label><select id="gridSize">' +
-    GRID_CM.map(cm => '<option value="' + cm + '">' + cm + ' cm</option>').join('') +
-    '</select></div><div class="row"><label for="gridColor">Grid colour</label><input id="gridColor" type="color" value="' + GRID.color + '"></div>' +
-    '<p class="hint">1 cm = 37.8 document pixels. Every fifth line is stronger. At distant zoom levels, a coarser grid is shown.</p>' +
-    '<p class="hint">Grid is a drawing guide only. Enable Snap separately to align pen and node anchors. Curve handles stay free. Grid is excluded from previews and exports.</p>',
-    [{ label: 'Reset blue', keep: true, fn: () => { GRID.color = '#4A90E2'; $('#gridColor').value = GRID.color; gridSave(); invalidate(); } }, { label: 'Done', primary: true }]);
-  $('#gridSize').value = String(GRID.cm);
-  body.querySelector('#gridSize').addEventListener('change', e => { const cm = Number(e.target.value); if (GRID_CM.includes(cm)) { GRID.cm = cm; gridSave(); invalidate(); } });
-  body.querySelector('#gridColor').addEventListener('input', e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { GRID.color = e.target.value; gridSave(); invalidate(); } });
+  const body = openModal('Grid settings', `
+    <div class="row"><label for="gridUnit">Units</label><select id="gridUnit"><option value="cm">Centimetres</option><option value="px">Pixels</option></select></div>
+    <div class="row"><label for="gridSize">Square size</label><select id="gridSize"></select></div>
+    <div class="row"><label for="gridOrigin">Origin</label><select id="gridOrigin"><option value="corner">Top Left</option><option value="center">Center</option><option value="pivot">Sprite Pivot</option></select></div>
+    <div class="row"><label><input id="gridAxes" type="checkbox"> Highlight origin axes</label></div>
+    <div class="row"><label><input id="gridMajor" type="checkbox"> Major lines</label></div>
+    <div class="row"><label for="gridColor">Grid colour</label><input id="gridColor" type="color"></div>
+    <div class="row"><label for="gridAxisColor">Axis colour</label><input id="gridAxisColor" type="color"></div>
+    <p class="hint" id="gridInfo"></p>
+    <p class="hint">Zoom in for finer lines. Snap follows the visible grid. Guides stay out of exports.</p>`,
+    [{label:'Reset colours',keep:true,fn:()=>{
+      GRID.color=$('#gridColor').value='#4A90E2';
+      GRID.axisColor=$('#gridAxisColor').value='#884bea';
+      update();
+    }},{label:'Done',primary:true}]);
+  const size=body.querySelector('#gridSize');
+  function sizes(){
+    size.innerHTML=(GRID.unit==='px'?GRID_PX:GRID_CM).map(v=>`<option value="${v}">${v} ${GRID.unit}</option>`).join('');
+    size.value=String(GRID[GRID.unit]);
+  }
+  function update(){
+    $('#gridInfo').textContent='Visible step: '+Number(gridStep().toFixed(3))+' px. Major lines every '+(GRID.unit==='px'?4:5)+' squares.';
+    gridSave(); invalidate();
+  }
+  for(const [id,key] of Object.entries({gridUnit:'unit',gridOrigin:'origin',gridAxes:'axes',gridMajor:'major',gridColor:'color',gridAxisColor:'axisColor'})){
+    const el=body.querySelector('#'+id), prop=el.type==='checkbox'?'checked':'value';
+    el[prop]=GRID[key];
+    el.oninput=()=>{
+      GRID[key]=el[prop];
+      if(key==='unit') sizes();
+      update();
+    };
+  }
+  size.onchange=()=>{GRID[GRID.unit]=Number(size.value);update();};
+  sizes();update();
 }
 
 /* ---------- stage rendering ---------- */
