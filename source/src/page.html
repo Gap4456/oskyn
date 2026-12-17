@@ -81,6 +81,7 @@
 
   <main id="stagewrap">
     <canvas id="stage" aria-label="Stage"></canvas>
+    <canvas id="spGuide" aria-hidden="true" hidden></canvas>
     <div id="projectDrawer">
       <button id="projectToggle" type="button" aria-label="Open projects menu" aria-controls="projectButtons" aria-expanded="false" title="Open projects menu"></button>
       <nav id="projectButtons" aria-label="Open projects" hidden></nav>
@@ -251,6 +252,22 @@
       <div id="dscenesRow" style="display:none"><div class="row"><span>Scenes</span><div class="ctl" id="dscenes" style="flex-wrap:wrap;gap:4px"></div></div></div>
       <div class="row"><span>Pasteboard</span><div class="ctl"><input type="color" id="pbg" aria-label="Pasteboard colour"><button class="tbtn" id="pbgReset" title="Back to the theme colour">Reset</button></div></div>
       <div class="row" style="margin-top:8px"><span>Stage</span><div class="ctl"><input type="checkbox" id="stageOn" checked title="Show stage colour. Uncheck for transparency." aria-label="Show stage colour"><input type="color" id="dbg" aria-label="Stage colour"></div></div>
+      <section id="spPanel">
+        <h3>Sprite Pivot</h3>
+        <div id="spLayout">
+          <canvas id="spMini" width="216" height="216" aria-label="Sprite pivot preview"></canvas>
+          <div>
+            <label><input type="radio" name="spMode" value="hidden" checked> Hidden</label>
+            <label><input type="radio" name="spMode" value="visible"> Visible</label>
+            <label><input type="radio" name="spMode" value="edit"> Edit</label>
+            <label><input type="checkbox" id="spPreview" checked> Preview</label>
+          </div>
+        </div>
+        <div class="grid2">
+          <label>X<input type="number" step="any" id="spX" disabled></label>
+          <label>Y<input type="number" step="any" id="spY" disabled></label>
+        </div>
+      </section>
       <div class="row"><span>Onion skin</span><div class="ctl"><input type="checkbox" id="onionOn" aria-label="Onion skin"></div></div>
       <div class="grid2 doc-onion-counts">
         <label>Before<input type="number" id="onionB" min="0" max="10" title="Frames before" aria-label="Onion skin frames before"></label>

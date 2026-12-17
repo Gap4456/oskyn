@@ -3188,6 +3188,7 @@ const LS_TAB = 'flashcraft.tab', LS_PIN = 'flashcraft.tabpin';
 function setTab(id) {
   if (!TABS.includes(id) || (id === 'brush' && S.tool !== 'fluid')) id = 'obj';
   S.tab = id;
+  spritePivot.tabChanged(id);
   $$('#ptabs [role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
   $$('#props .pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === id));
   try { sessionPrefs.setItem(LS_TAB, id); } catch (e) { /* ignore */ }

@@ -10,6 +10,10 @@ Download this repository and open **oskyn.html** (or **index.html**) in a curren
 
 Save projects explicitly with **Save project** (`.oskyn.json`). On supported desktop Edge/Chrome/Brave browsers, each Save or Ctrl+S opens the system **Save As** dialog: choose a folder, enter a name or select an existing file and confirm replacement. The previous file location/name is suggested for each open project during the session. Firefox and other desktop browsers without the picker use a direct download without an extra oskyn naming form. Enable the browser’s “Always ask where to save files” option to choose a folder or replace an existing file; automatic downloads may still produce numbered copies. Mobile retains its project-name form. Cancelling keeps unsaved work open. Legacy Onionskyn/FlashCraft project formats remain supported. Browser project autosave is disabled. The colour theme is remembered locally between launches; other application settings and shape presets stay within the current session.
 
+## Sprite pivot
+
+In Doc, select Edit to pick a document anchor or drag on the stage or thumbnail. Use X and Y for exact coordinates, or arrow keys for one pixel (Shift for ten). Anchors follow document dimensions. Custom points keep their pixel coordinates from the top left. Escape or leaving Doc locks the guide in Visible mode. Hidden removes it from the stage. Preview toggles the thumbnail artwork. The project saves a single point for all frames and layers. It does not affect object transforms or PNG pixels.
+
 ## Sprite sheet export
 
 Choose **Export → Sprite sheet** for one PNG. Transparent background is enabled by default and skips only the stage colour. Drawn backgrounds remain visible. Set the frame size, range and columns (0 for automatic). Frames fill rows from left to right. Unused cells stay transparent.

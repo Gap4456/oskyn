@@ -54,6 +54,7 @@
   "src/skew-tool.js",
   "src/shaper.js",
   "src/multi-transform.js",
+  "src/sprite-pivot.js",
   "src/app3.js",
   {
     "text": "</script>"
