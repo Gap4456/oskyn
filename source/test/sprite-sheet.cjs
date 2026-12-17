@@ -14,6 +14,20 @@ const fs = require('fs'), assert = require('assert/strict'), { chromium } = requ
     assert.equal(await page.evaluate(() => T.S.doc.stageTransparent), true);
     await page.click("#dOriginal");
     assert.equal(await page.inputValue("#dw"), "640");
+    await page.evaluate(() => {
+      Object.assign(T.S.doc, {w:64,h:64,frames:145});
+      T.openExport('sheet');
+    });
+    for (const n of [2,4,8,1]) {
+      const btn = page.locator('[data-sheet-scale="' + n + '"]');
+      await btn.click({timeout:3000});
+      assert.equal(await btn.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.inputValue('#xw'), String(64*n));
+      assert.equal(await page.inputValue('#xh'), String(64*n));
+      assert.match(await page.innerText('#xInfo'), /MiB/);
+      assert.equal(await page.evaluate(() => T.S.doc.w),64);
+    }
+    await page.keyboard.press('Escape');
     const pixels = await page.evaluate(async () => {
       Object.assign(T.S.doc, {w:64,h:48,frames:4,bg:'#112233'});
       T.openExport('sheet');
@@ -32,6 +46,13 @@ const fs = require('fs'), assert = require('assert/strict'), { chromium } = requ
       return [result, !!T.exportLimit('sheet',s)];
     });
     assert.deepEqual(pixels, [[[128,96,0,0,0,0,0],[128,96,17,34,51,255,0]],true]);
+    assert.deepEqual(await page.evaluate(async () => {
+      T.S.doc.w = 64;
+      T.XS().sheet.scale = 400;
+      await T.startExport();
+      const img = await createImageBitmap(window.out);
+      return [img.width,img.height];
+    }), [512,384]);
     console.log('PASS PNG sprite sheet');
   } finally { await browser.close(); }
 })();
