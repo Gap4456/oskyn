@@ -2494,12 +2494,13 @@ window.addEventListener('message', (e) => {
 
 /* ---------- export dialog (settings per format, remembered) ---------- */
 const LS_EXP = 'flashcraft.export';
-const XFMT = [{ id: 'html', n: 'HTML5 player', d: '.html or .zip' }, { id: 'gif', n: 'Animated GIF', d: '.gif' }, { id: 'img', n: 'Image (this frame)', d: 'PNG, JPEG, SVG' }, { id: 'seq', n: 'Image sequence', d: '.zip of frames' }, { id: 'vid', n: 'Video', d: 'WebM or MP4' }];
+const XFMT = [{ id: 'html', n: 'HTML5 player', d: '.html or .zip' }, { id: 'gif', n: 'Animated GIF', d: '.gif' }, { id: 'img', n: 'Image (this frame)', d: 'PNG, JPEG, SVG' }, { id: 'seq', n: 'Image sequence', d: '.zip of frames' }, { id: 'sheet', n: 'Sprite sheet', d: 'Single PNG' }, { id: 'vid', n: 'Video', d: 'WebM or MP4' }];
 const xDefaults = () => ({
   fmt: 'html', name: '',
   html: { loop: true, hidden: false, center: 'both', resp: 'none', fill: 'fit', controls: true, sound: true, bg: 'stage', pack: 'single' },
   gif: { scale: 100, all: true, from: 1, to: 0, fps: 0, colors: 256, dither: 'diffusion', ditherAmt: 100, transp: false, matte: '#ffffff', loop: 'forever', loopN: 3 },
   img: { type: 'png', scale: 100, quality: 90, transp: false },
+  sheet: { scale: 100, all: true, from: 1, to: 0, columns: 0, transp: true },
   seq: { type: 'png', scale: 100, quality: 90, transp: false, all: true, from: 1, to: 0, pad: 4 },
   vid: { scale: 100, span: 'all', from: 1, to: 0, start: 0, dur: 0, format: 'webm', quality: 'high', alpha: false, repeat: 1 }
 });
@@ -2544,6 +2545,10 @@ function xBodyHTML(f) {
   if (f === 'img') return fRow('Type', fSel('img.type', [['png', 'PNG'], ['jpeg', 'JPEG'], ['svg', 'SVG (vector)']]))
     + fSize() + fRow('Quality', fNum('img.quality', 1, 100, 64) + ' %', 'img.type=jpeg')
     + fChk('img.transp', 'Transparent background', 'img.type!=jpeg');
+  if (f === 'sheet') return fSize() + fRange('sheet')
+    + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' (0 = automatic)')
+    + fChk('sheet.transp', 'Transparent background')
+    + '<p class="hint">Size applies to each frame. Frames run left to right, then top to bottom.</p>';
   if (f === 'seq') return fRow('Type', fSel('seq.type', [['png', 'PNG'], ['jpeg', 'JPEG']]))
     + fSize() + fRange('seq') + fRow('Quality', fNum('seq.quality', 1, 100, 64) + ' %', 'seq.type=jpeg')
     + fChk('seq.transp', 'Transparent background', 'seq.type!=jpeg')
@@ -2579,7 +2584,18 @@ function xDims(s, even) {
   return [w, h];
 }
 let xSndBytes = 0;
+function sheetLayout(s) {
+  const [a, b] = xFrames(s), count = b - a + 1, [w, h] = xDims(s);
+  const columns = clamp((s.columns | 0) || Math.round(Math.sqrt(count * h / w)), 1, count);
+  const rows = Math.ceil(count / columns);
+  return { w, h, columns, rows, width: columns * w, height: rows * h, count };
+}
 function exportLimit(fmt, s) {
+  if (fmt === 'sheet') {
+    const { width, height } = sheetLayout(s);
+    return width > 8192 || height > 8192 || width * height > 40e6
+      ? 'Sprite sheet exceeds 8192 px per side or 40 megapixels. Reduce scale, shorten the range or adjust columns.' : '';
+  }
   if (!['gif', 'img', 'seq', 'vid'].includes(fmt) || (fmt === 'img' && s.type === 'svg')) return '';
   const [w, h] = xDims(s, fmt === 'vid'), f = fmt === 'img' ? 1 : (() => { const a = xFrames(s); return a[1] - a[0] + 1; })();
   if (w > 8192 || h > 8192 || w * h > 40e6) return 'The output would be ' + w + ' × ' + h + ' px, which is more than a browser can draw in one image (limit about 8192 px a side or 40 megapixels). Lower the scale and try again.';
@@ -2620,6 +2636,10 @@ function xSync(active) {
     const nt = $('#xSndNote'); if (nt) nt.textContent = xSndBytes ? 'This animation has sounds (about ' + (xSndBytes / 1048576).toFixed(1) + ' MB); they are embedded in the file.' : '';
   } else if (XS.fmt === 'gif') { const [w, h] = xDims(s), f = fr(xFrames(s)); info = w + ' × ' + h + ' px · ' + f + ' frames · ' + (f / (100 / Math.max(2, Math.round(100 / (s.fps || d.fps)))) ).toFixed(1) + ' s'; }
   else if (XS.fmt === 'img') { const [w, h] = xDims(s); info = s.type === 'svg' ? 'Frame ' + fnum(S.frame) + ' as vector, ' + d.w + ' × ' + d.h + ' units' : w + ' × ' + h + ' px · frame ' + fnum(S.frame); }
+  else if (XS.fmt === 'sheet') {
+    const g = sheetLayout(s);
+    info = g.width + ' × ' + g.height + ' px · ' + g.columns + ' × ' + g.rows + ' grid · ' + g.count + ' frames';
+  }
   else if (XS.fmt === 'seq') { const [w, h] = xDims(s); info = w + ' × ' + h + ' px · ' + fr(xFrames(s)) + ' images in a .zip'; }
   else { const [w, h] = xDims(s, true), f = fr(xFrames(s)); info = w + ' × ' + h + ' px · ' + f + ' frames · ' + (f * s.repeat / d.fps).toFixed(1) + ' s'; }
   { const le = exportLimit(XS.fmt, s || {}); if (le) info += ' · ⚠ too large, lower the scale or range'; }
@@ -2739,6 +2759,21 @@ async function startExport() {
       return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + (jpeg ? '.jpg' : '.png'), b);
     }
     const [a, b] = xFrames(s), n = b - a + 1;
+    if (fmt === 'sheet') {
+      const g = sheetLayout(s), sheet = document.createElement('canvas');
+      sheet.width = g.width; sheet.height = g.height;
+      const ctx = sheet.getContext('2d');
+      for (let i = 0; i < n; i++) {
+        if (cancelled) return;
+        const frame = renderFrameCanvas(a + i, s.scale / 100, { transparent: s.transp });
+        ctx.drawImage(frame, i % g.columns * g.w, Math.floor(i / g.columns) * g.h, g.w, g.h);
+        prog(i + 1, n); await tickMs();
+      }
+      if (cancelled) return;
+      const blob = await toBlob(sheet, 'image/png');
+      if (!cancelled) return await finish(name + '-sheet.png', blob);
+      return;
+    }
     if (fmt === 'seq') {
       if (typeof JSZip === 'undefined') throw new Error('The ZIP library did not load.');
       const zip = new JSZip(), jpeg = s.type === 'jpeg';
@@ -3815,6 +3850,7 @@ function init() {
     { label: 'HTML5 player…', fn: () => openExport('html') },
     { label: 'Animated GIF…', fn: () => openExport('gif') },
     { label: 'Image (this frame)…', fn: () => openExport('img') },
+    { label: 'Sprite sheet…', fn: () => openExport('sheet') },
     { label: 'Image sequence…', fn: () => openExport('seq') },
     { label: 'Video…', fn: () => openExport('vid') }
   ]); });

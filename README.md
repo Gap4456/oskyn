@@ -10,6 +10,10 @@ Download this repository and open **oskyn.html** (or **index.html**) in a curren
 
 Save projects explicitly with **Save project** (`.oskyn.json`). On supported desktop Edge/Chrome/Brave browsers, each Save or Ctrl+S opens the system **Save As** dialog: choose a folder, enter a name or select an existing file and confirm replacement. The previous file location/name is suggested for each open project during the session. Firefox and other desktop browsers without the picker use a direct download without an extra oskyn naming form. Enable the browser’s “Always ask where to save files” option to choose a folder or replace an existing file; automatic downloads may still produce numbered copies. Mobile retains its project-name form. Cancelling keeps unsaved work open. Legacy Onionskyn/FlashCraft project formats remain supported. Browser project autosave is disabled. The colour theme is remembered locally between launches; other application settings and shape presets stay within the current session.
 
+## Sprite sheet export
+
+Choose **Export → Sprite sheet** for one PNG. Transparent background is enabled by default and skips only the stage colour. Drawn backgrounds remain visible. Set the frame size, range and columns (0 for automatic). Frames fill rows from left to right. Unused cells stay transparent.
+
 ## Selection toolbar
 
 Selection mode shows compact **b f B F G U** buttons after Flip/Rotate: lower/raise one step, send to bottom/bring to top within the current layer, Group and Ungroup. Group objects on the same unlocked layer with **Ctrl+G** (or G / Align → Group), then resize or rotate the group with its Selection handles. **Ctrl+Shift+G** ungroups. Shared-pivot rotation also remains available for ungrouped multi-selections. For animation, group once and copy that keyframe forward to retain the group identity; independently created groups have different identities. Hover for descriptions and shortcuts; unavailable actions are dimmed. Node edit keeps its own operations. The Pen icon has a plus and a node square to distinguish drawing nodes from editing them.
