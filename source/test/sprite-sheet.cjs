@@ -53,6 +53,21 @@ const fs = require('fs'), assert = require('assert/strict'), { chromium } = requ
       const img = await createImageBitmap(window.out);
       return [img.width,img.height];
     }), [512,384]);
+    const png = Buffer.from(await page.evaluate(async () => {
+      T.S.doc.spritePivot = {x: 22.5, y: 18.5};
+      T.XS().sheet.scale = 200;
+      await T.startExport();
+      return Array.from(new Uint8Array(await window.out.arrayBuffer()));
+    }));
+    assert.equal(png.toString('ascii', 37, 41), 'tEXt');
+    const end = 41 + png.readUInt32BE(33);
+    const [key, json] = png.toString('ascii', 41, end).split('\0');
+    assert.equal(key, 'Oskyn.SpritePivot');
+    const meta = JSON.parse(json);
+    assert.deepEqual(meta.pivot, {x:45,y:37});
+    assert.deepEqual(meta.document.pivot, {x:22.5,y:18.5});
+    assert.deepEqual(meta.frame, {width:128,height:96});
+    assert.equal(meta.count, 3);
     console.log('PASS PNG sprite sheet');
   } finally { await browser.close(); }
 })();

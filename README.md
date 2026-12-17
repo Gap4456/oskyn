@@ -12,6 +12,8 @@ Save projects explicitly with **Save project** (`.oskyn.json`). On supported des
 
 ## Sprite pivot
 
+Sprite Sheet PNG exports include JSON in the PNG `tEXt` field `Oskyn.SpritePivot` (version 1), even when the guide is hidden. `pivot.x` and `pivot.y` are pixels from each exported frame’s top left, increasing right and down. `document.pivot` retains the original coordinates. The metadata includes document and frame dimensions, columns, rows and actual frame count. Image optimizers may strip this field.
+
 In Doc, select Edit to pick a document anchor or drag on the stage or thumbnail. Use X and Y for exact coordinates, or arrow keys for one pixel (Shift for ten). Anchors follow document dimensions. Custom points keep their pixel coordinates from the top left. Escape or leaving Doc locks the guide in Visible mode. Hidden removes it from the stage. Preview toggles the thumbnail artwork. The project saves a single point for all frames and layers. It does not affect object transforms or PNG pixels.
 
 ## Sprite sheet export

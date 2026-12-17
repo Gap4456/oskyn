@@ -13084,7 +13084,7 @@ function xBodyHTML(f) {
     + fRange('sheet')
     + fRow('Columns', fNum('sheet.columns', 0, 900, 64) + ' <strong style="font:900 32px/1 system-ui;-webkit-text-stroke:1.6px currentColor;vertical-align:middle" title="1188 · Square root · Automatic layout">√</strong> 0 = Auto')
     + fChk('sheet.transp', 'Transparent background')
-    + '<p class="hint">Size is per frame. Vectors render at export resolution. Document size stays unchanged. Frames run left to right, then top to bottom.</p>';
+    + '<p class="hint">Size is per frame. Vectors render at export resolution. Sprite Pivot is embedded in PNG metadata. Frames run left to right, then top to bottom.</p>';
   if (f === 'seq') return fRow('Type', fSel('seq.type', [['png', 'PNG'], ['jpeg', 'JPEG']]))
     + fSize() + fRange('seq') + fRow('Quality', fNum('seq.quality', 1, 100, 64) + ' %', 'seq.type=jpeg')
     + fChk('seq.transp', 'Transparent background', 'seq.type!=jpeg')
@@ -13125,6 +13125,21 @@ function sheetLayout(s) {
   const columns = clamp((s.columns | 0) || Math.round(Math.sqrt(count * h / w)), 1, count);
   const rows = Math.ceil(count / columns);
   return { w, h, columns, rows, width: columns * w, height: rows * h, count };
+}
+// Canvas PNG always begins with the signature and the 25-byte IHDR chunk.
+// Insert ASCII JSON before image data without re-encoding any pixels.
+function withSheetPivot(png, metadata) {
+  const data = new TextEncoder().encode('tEXtOskyn.SpritePivot\0' + JSON.stringify(metadata));
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  const chunk = new Uint8Array(data.length + 8), view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length - 4);
+  chunk.set(data, 4);
+  view.setUint32(data.length + 4, crc ^ 0xffffffff);
+  return new Blob([png.slice(0, 33), chunk, png.slice(33)], {type:'image/png'});
 }
 function exportLimit(fmt, s) {
   if (fmt === 'sheet') {
@@ -13308,6 +13323,13 @@ async function startExport() {
     const [a, b] = xFrames(s), n = b - a + 1;
     if (fmt === 'sheet') {
       const g = sheetLayout(s), sheet = document.createElement('canvas');
+      const {x, y} = spritePivot.point();
+      const metadata = {
+        version: 1, origin: 'top-left', units: 'px',
+        pivot: {x: x * g.w / d.w, y: y * g.h / d.h},
+        document: {width: d.w, height: d.h, pivot: {x, y}},
+        frame: {width: g.w, height: g.h}, columns: g.columns, rows: g.rows, count: g.count
+      };
       sheet.width = g.width; sheet.height = g.height;
       const ctx = sheet.getContext('2d');
       for (let i = 0; i < n; i++) {
@@ -13318,7 +13340,7 @@ async function startExport() {
       }
       if (cancelled) return;
       const blob = await toBlob(sheet, 'image/png');
-      if (!cancelled) return await finish(name + '-sheet.png', blob);
+      if (!cancelled) return await finish(name + '-sheet.png', withSheetPivot(blob, metadata));
       return;
     }
     if (fmt === 'seq') {
