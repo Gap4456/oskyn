@@ -12179,7 +12179,20 @@ function pastePortableObjects(bundle,inPlace){
 }
 
 let clipboardSpace = null;
-function copySel() { clipboardSpace = frameSpaceMatrix(); pasteN = 0; S.clipboard = selEval().map((s) => {const o=clone(C.softView(s.o));delete o.skin;return o;}); objectTransfer=S.clipboard.length?makeObjectTransfer(S.clipboard):objectTransfer; if (S.clipboard.length) toast('Copied ' + S.clipboard.length + (S.clipboard.length > 1 ? ' objects' : ' object')); }
+function copySel() {
+  clipboardSpace=frameSpaceMatrix();pasteN=0;
+  const selection=selEval(),rigs=new Set(selection.filter(s=>s.o.skel).map(s=>s.id));
+  const objects=selection.map(({o})=>{
+    if(o.skin && rigs.has(o.skin.to))return clone({...o,contours:o.skin.base});
+    const posed=clone(C.softView(o));
+    delete posed.skin;
+    return posed;
+  });
+  // Internal Paste in Place must use the same detached poses as Ctrl+V.
+  if(objects.length)objectTransfer=makeObjectTransfer(objects);
+  S.clipboard=objects.length?clone(objectTransfer.objects):[];
+  if(objects.length)toast('Copied '+objects.length+(objects.length>1?' objects':' object'));
+}
 let pasteN = 0;
 function pasteClip(inPlace = false) {
   if(objectTransfer&&objectTransfer.source!==clipboardDocumentId()){pastePortableObjects(objectTransfer,inPlace);return;}
@@ -12197,10 +12210,25 @@ function pasteClip(inPlace = false) {
   const copies=new Map();
   for (const o of S.clipboard) { const c = clone(o); c.id = uid(); if(inPlace)C.setObjMatrix(c,mmul(placement,matOf(c.t)));else {c.t.x += 10 * pasteN; c.t.y += 10 * pasteN;} copies.set(o.id,c);kf.objs.push(c); sel.push({ lid: l.id, id: c.id }); }
   separateSmartCopies(copies);
-  const rigs=skeletonList();
-  for(const c of copies.values())if(c.sbind) {
-    const rig=copies.get(c.sbind.to)||rigs.find(r=>r.id===c.sbind.to)?.o;
-    if(rig)c.sbind=C.skeletonOffsets(c,rig,c.sbind.joint);else delete c.sbind;
+  // Only copied controllers can own the new artwork.
+  for(const c of copies.values()){
+    if(c.sbind){
+      const rig=copies.get(c.sbind.to);
+      if(rig?.skel)c.sbind=C.skeletonOffsets(c,rig,c.sbind.joint);
+      else delete c.sbind;
+    }
+    if(c.bind){
+      const rig=copies.get(c.bind.to);
+      if(rig?.rig)c.bind.to=rig.id;
+      else delete c.bind;
+    }
+    if(c.skin){
+      const rig=copies.get(c.skin.to);
+      if(rig?.skel){
+        c.skin.to=rig.id;
+        c.skin.object=mmul(placement||[1,0,0,1,10*pasteN,10*pasteN],c.skin.object);
+      }else delete c.skin;
+    }
   }
   S.sel = sel; commit();
 }
