@@ -210,7 +210,7 @@ function movePinch() {
   const r = stage.getBoundingClientRect();
   const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
   const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
-  const z = clamp(pinch.z0 * d / pinch.d0, 0.05, 32);
+  const z = clamp(pinch.z0 * d / pinch.d0, 0.05, MAX_STAGE_ZOOM);
   const wx = (pinch.cx0 - pinch.px0) / pinch.z0, wy = (pinch.cy0 - pinch.py0) / pinch.z0;
   S.view.z = z; S.view.px = cx - wx * z; S.view.py = cy - wy * z;
   S.autoFit = false;

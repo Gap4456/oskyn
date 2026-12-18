@@ -652,6 +652,7 @@ function symBounds() {
   }
   return b || { x0: -50, y0: -50, x1: 50, y1: 50 };
 }
+const MAX_STAGE_ZOOM = 96;
 function fitView() {
   const m = stageW < 500 ? 24 : 56;
   if (S.edit.length) {
@@ -662,13 +663,13 @@ function fitView() {
     return;
   }
   const z = Math.min((stageW - m * 2) / S.doc.w, (stageH - m * 2) / S.doc.h);
-  S.view.z = clamp(z, 0.05, 32);
+  S.view.z = clamp(z, 0.05, MAX_STAGE_ZOOM);
   S.view.px = (stageW - S.doc.w * S.view.z) / 2; S.view.py = (stageH - S.doc.h * S.view.z) / 2;
   S.autoFit = true;
   updateZoom(); invalidate();
 }
 function zoomAt(sx, sy, f) {
-  const z0 = S.view.z, z1 = clamp(z0 * f, 0.05, 32);
+  const z0 = S.view.z, z1 = clamp(z0 * f, 0.05, MAX_STAGE_ZOOM);
   const wx = (sx - S.view.px) / z0, wy = (sy - S.view.py) / z0;
   S.view.z = z1; S.view.px = sx - wx * z1; S.view.py = sy - wy * z1;
   S.autoFit = false;

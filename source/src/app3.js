@@ -2116,6 +2116,7 @@ function showMenu(anchor, items, pos) {
     b.addEventListener('click', () => { if (!it.keepOpen) closeMenu(); it.fn(); });
     m.appendChild(b);
   }
+  if(anchor?.id==='zVal'){m.style.maxHeight='calc(100vh - 60px)';m.style.overflowY='auto';}
   document.body.appendChild(m);
   const r = anchor ? anchor.getBoundingClientRect() : null;
   let x = pos ? pos.x : r.left, y = pos ? pos.y : r.bottom + 4;
@@ -3951,7 +3952,7 @@ function init() {
   $('#zIn').addEventListener('click', () => zoomAt(stageW / 2, stageH / 2, Math.sqrt(1.25)));
   $('#zOut').addEventListener('click', () => zoomAt(stageW / 2, stageH / 2, 1/Math.sqrt(1.25)));
   $('#zVal').title='Zoom presets (Shift+1 fits the stage)';
-  $('#zVal').addEventListener('click',e=>showMenu(e.currentTarget,[{label:'Fit stage',fn:fitView},'-',...[12.5,18,25,35,50,70,100,112,125,140,175,200,280,400,560,800].map(n=>({label:n+'%',fn:()=>zoomAt(stageW/2,stageH/2,n/100/S.view.z)}))]));
+  $('#zVal').addEventListener('click',e=>showMenu(e.currentTarget,[{label:'Fit stage',fn:fitView},'-',...[12.5,18,25,35,50,70,100,112,125,140,175,200,280,400,560,800,1600,3200,6400,MAX_STAGE_ZOOM*100].map(n=>({label:n+'%',fn:()=>zoomAt(stageW/2,stageH/2,n/100/S.view.z)}))]));
   $('#bHelp').addEventListener('click', showHelp);
   $('#bProps').addEventListener('click', () => { const on = document.body.classList.toggle('props-open'); $('#bProps').setAttribute('aria-pressed', String(on)); setTimeout(() => { resizeStage(); }, 200); });
   $('#lAdd').addEventListener('click', () => layerOp('add')); $('#lDup').addEventListener('click', () => layerOp('dup'));

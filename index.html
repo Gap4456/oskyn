@@ -714,7 +714,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <div class="row"><span>Gradient</span><div class="ctl"><button id="gCopy" aria-label="Copy gradient" type="button" class="btn" title="Copy gradient from one selected vector figure">Copy</button><button id="gPaste" aria-label="Paste gradient" type="button" class="btn" title="Paste gradient onto selected vector figures, fitted to each figure">Paste</button></div></div>
       <div id="gradBox" style="display:none"><div id="gstops" aria-label="Gradient colour stops"></div><div class="row"><span></span><div class="ctl"><button id="gAdd" type="button" class="btn">+ Stop</button><label class="gchk"><input type="checkbox" id="gEdit" checked> On canvas</label></div></div></div>
       <div class="row"><span>Stroke</span><div class="ctl"><input type="checkbox" id="strokeOn" aria-label="Stroke on"><input type="color" id="strokeC" aria-label="Stroke colour"><input type="range" id="strokeA" min="0" max="100" aria-label="Stroke opacity"></div></div>
-      <div class="row"><span>Width</span><div class="ctl"><input type="range" id="sw" min="0" max="5" step="0.1" aria-label="Stroke width"><input type="number" id="swValue" min="0" max="200" step="0.5" aria-label="Exact stroke width" style="width:76px;min-width:76px;flex:0 0 76px"></div></div>
+      <div class="row"><span>Width</span><div class="ctl"><input type="range" id="sw" min="0" max="5" step="0.1" aria-label="Stroke width"><input type="number" id="swValue" min="0" max="200" step="0.1" aria-label="Exact stroke width" style="width:76px;min-width:76px;flex:0 0 76px"></div></div>
       <div class="row"><span>Cap / join</span><div class="ctl"><select id="cap" aria-label="Line cap"><option value="round">Round</option><option value="butt">Flat</option><option value="square">Square</option></select><select id="join" aria-label="Line join"><option value="round">Round</option><option value="miter">Miter</option><option value="bevel">Bevel</option></select></div></div>
       <div class="row"><span>Dashes</span><div class="ctl"><select id="dash" aria-label="Stroke dash pattern" title="Stroke dash pattern"><option value="solid">━━━━━━ Solid</option><option value="dash">━━  ━━  ━━</option><option value="short">━ ━ ━ ━ ━</option><option value="dot">· · · · · · ·</option><option value="dashdot">━━ · ━━ ·</option><option value="long">━━━━  ━━━━</option></select></div></div>
       <div class="row"><span>Opacity</span><div class="ctl"><input type="range" id="opac" min="0" max="100"></div></div>
@@ -5685,6 +5685,7 @@ function symBounds() {
   }
   return b || { x0: -50, y0: -50, x1: 50, y1: 50 };
 }
+const MAX_STAGE_ZOOM = 96;
 function fitView() {
   const m = stageW < 500 ? 24 : 56;
   if (S.edit.length) {
@@ -5695,13 +5696,13 @@ function fitView() {
     return;
   }
   const z = Math.min((stageW - m * 2) / S.doc.w, (stageH - m * 2) / S.doc.h);
-  S.view.z = clamp(z, 0.05, 32);
+  S.view.z = clamp(z, 0.05, MAX_STAGE_ZOOM);
   S.view.px = (stageW - S.doc.w * S.view.z) / 2; S.view.py = (stageH - S.doc.h * S.view.z) / 2;
   S.autoFit = true;
   updateZoom(); invalidate();
 }
 function zoomAt(sx, sy, f) {
-  const z0 = S.view.z, z1 = clamp(z0 * f, 0.05, 32);
+  const z0 = S.view.z, z1 = clamp(z0 * f, 0.05, MAX_STAGE_ZOOM);
   const wx = (sx - S.view.px) / z0, wy = (sy - S.view.py) / z0;
   S.view.z = z1; S.view.px = sx - wx * z1; S.view.py = sy - wy * z1;
   S.autoFit = false;
@@ -6318,7 +6319,7 @@ function movePinch() {
   const r = stage.getBoundingClientRect();
   const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
   const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
-  const z = clamp(pinch.z0 * d / pinch.d0, 0.05, 32);
+  const z = clamp(pinch.z0 * d / pinch.d0, 0.05, MAX_STAGE_ZOOM);
   const wx = (pinch.cx0 - pinch.px0) / pinch.z0, wy = (pinch.cy0 - pinch.py0) / pinch.z0;
   S.view.z = z; S.view.px = cx - wx * z; S.view.py = cy - wy * z;
   S.autoFit = false;
@@ -12659,6 +12660,7 @@ function showMenu(anchor, items, pos) {
     b.addEventListener('click', () => { if (!it.keepOpen) closeMenu(); it.fn(); });
     m.appendChild(b);
   }
+  if(anchor?.id==='zVal'){m.style.maxHeight='calc(100vh - 60px)';m.style.overflowY='auto';}
   document.body.appendChild(m);
   const r = anchor ? anchor.getBoundingClientRect() : null;
   let x = pos ? pos.x : r.left, y = pos ? pos.y : r.bottom + 4;
@@ -14494,7 +14496,7 @@ function init() {
   $('#zIn').addEventListener('click', () => zoomAt(stageW / 2, stageH / 2, Math.sqrt(1.25)));
   $('#zOut').addEventListener('click', () => zoomAt(stageW / 2, stageH / 2, 1/Math.sqrt(1.25)));
   $('#zVal').title='Zoom presets (Shift+1 fits the stage)';
-  $('#zVal').addEventListener('click',e=>showMenu(e.currentTarget,[{label:'Fit stage',fn:fitView},'-',...[12.5,18,25,35,50,70,100,112,125,140,175,200,280,400,560,800].map(n=>({label:n+'%',fn:()=>zoomAt(stageW/2,stageH/2,n/100/S.view.z)}))]));
+  $('#zVal').addEventListener('click',e=>showMenu(e.currentTarget,[{label:'Fit stage',fn:fitView},'-',...[12.5,18,25,35,50,70,100,112,125,140,175,200,280,400,560,800,1600,3200,6400,MAX_STAGE_ZOOM*100].map(n=>({label:n+'%',fn:()=>zoomAt(stageW/2,stageH/2,n/100/S.view.z)}))]));
   $('#bHelp').addEventListener('click', showHelp);
   $('#bProps').addEventListener('click', () => { const on = document.body.classList.toggle('props-open'); $('#bProps').setAttribute('aria-pressed', String(on)); setTimeout(() => { resizeStage(); }, 200); });
   $('#lAdd').addEventListener('click', () => layerOp('add')); $('#lDup').addEventListener('click', () => layerOp('dup'));
