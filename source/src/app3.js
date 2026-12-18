@@ -2539,6 +2539,16 @@ if(!rt.hasScripts){
  document.addEventListener('keydown',function(e){if(e.key===' '){e.preventDefault();tg();}});
 }
 function fit(){
+ if(${!!opts.preview}){
+   var width=window.innerWidth,height=Math.max(1,window.innerHeight-ctl.offsetHeight);
+   var scale=Math.min(width/doc.w,height/doc.h);
+   cv.style.width=doc.w*scale+'px';
+   cv.style.height=doc.h*scale+'px';
+   ctl.style.width=Math.max(300,doc.w*scale)+'px';
+   ctl.style.maxWidth='100%';
+   rt.setRenderScale(Math.min(scale*Math.min(window.devicePixelRatio||1,3),8192/Math.max(doc.w,doc.h),Math.sqrt(16e6/(doc.w*doc.h))));
+   return;
+ }
  if(RESP==='none')return;
  var vw=document.documentElement.clientWidth,vh=window.innerHeight-(ctl.style.display==='none'?0:46),s;
  if(RESP==='width')s=vw/doc.w;else if(RESP==='height')s=vh/doc.h;else s=FILL?Math.max(vw/doc.w,vh/doc.h):Math.min(vw/doc.w,vh/doc.h);
@@ -2568,12 +2578,15 @@ function symbolPreviewDocument(){
   const b=bounds||{x0:-50,y0:-50,x1:50,y1:50},scale=Math.min(1,Math.max(1,doc.w-48)/Math.max(1,b.x1-b.x0),Math.max(1,doc.h-48)/Math.max(1,b.y1-b.y0));
   const layer=C.mkLayer('Symbol preview');layer.kfs[0].objs=[{id:'symbol-preview',kind:'clip',sym,mode:'loop',first:0,op:1,t:{x:doc.w/2-(b.x0+b.x1)/2*scale,y:doc.h/2-(b.y0+b.y1)/2*scale,sx:scale,sy:scale,r:0}}];doc.layers=[layer];return doc;
 }
+function previewHTML(doc){
+  return buildPlayer({debug:true,sound:true,resp:'both',preview:true,doc}).html;
+}
 function openSymbolPreview(){
   if(!S.edit.length)return;
   if(S.playing)stopPlay();if(REC.armed)recordSetArmed(false);endTextEdit(true);
   previewDocument=symbolPreviewDocument();$('#prevTitle').textContent='Preview · '+S.edit.at(-1).sym;
   $('#prevErr').textContent='';$('#prev').classList.add('on');$('#prevFrame').setAttribute('allow','autoplay');
-  $('#prevFrame').srcdoc=buildPlayer({debug:true,sound:true,doc:previewDocument}).html;
+  $('#prevFrame').srcdoc=previewHTML(previewDocument);
 }
 function openPreview() {
   previewDocument=null;$('#prevTitle').textContent='Preview';
@@ -2583,7 +2596,7 @@ function openPreview() {
   $('#prevErr').textContent = '';
   $('#prev').classList.add('on');
   fr.setAttribute('allow', 'autoplay');
-  fr.srcdoc = buildPlayerHTML(true, true);
+  fr.srcdoc = previewHTML(S.doc);
 }
 window.addEventListener('message', (e) => {
   const fr = $('#prevFrame');
@@ -3883,7 +3896,7 @@ function init() {
   bindCed();
   initTimelineResize();
   $('#prevClose').addEventListener('click', () => { $('#prev').classList.remove('on'); $('#prevFrame').srcdoc = ''; });
-  $('#prevRestart').addEventListener('click', () => { $('#prevErr').textContent = ''; $('#prevFrame').srcdoc = buildPlayer({debug:true,sound:true,doc:previewDocument||S.doc}).html; });
+  $('#prevRestart').addEventListener('click', () => { $('#prevErr').textContent = ''; $('#prevFrame').srcdoc = previewHTML(previewDocument||S.doc); });
   const kfHere = () => { const l = curLayer(); return l && C.kfAt(l, S.frame); };
   $('#kfScript').addEventListener('input', (e) => { const k = kfHere(); if (!k) return; beginEditOnce(); k.script = e.target.value; if (!k.script.trim()) delete k.script; invalidate(); clearTimeout(saveTimer); saveTimer = 0; drawTimeline(); });
   $('#kfLabel').addEventListener('input', (e) => { const k = kfHere(); if (!k) return; beginEditOnce(); k.label = e.target.value.trim(); if (!k.label) delete k.label; clearTimeout(saveTimer); saveTimer = 0; });

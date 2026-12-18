@@ -7,7 +7,7 @@ function create(doc, cv, opt) {
   opt = opt || {};
   const Core = root.FCCore, mainCtx = cv.getContext('2d');
   let ctx = mainCtx, strokeBase = null;
-  const dpr = opt.dpr || Math.min(root.devicePixelRatio || 1, 3);
+  let dpr = opt.dpr || Math.min(root.devicePixelRatio || 1, 3);
   cv.width = Math.round(doc.w * dpr); cv.height = Math.round(doc.h * dpr);
   const hc = document.createElement('canvas').getContext('2d');
   const lib = doc.lib || {};
@@ -616,6 +616,13 @@ function create(doc, cv, opt) {
     raf = requestAnimationFrame(loop);
   }
   return {
+    setRenderScale(scale) {
+      if (!(scale>0) || scale===dpr) return;
+      dpr=scale;
+      cv.width=Math.max(1,Math.round(doc.w*dpr));
+      cv.height=Math.max(1,Math.round(doc.h*dpr));
+      render();
+    },
     root: rootInst.proxy, errors, start, render, hasScripts: hasScripts(),
     setPaused: (v) => { paused = !!v; }, isPaused: () => paused, tick: tickAll,
     scrub: (f) => { goto(rootInst, f, false); render(); },
