@@ -11409,7 +11409,8 @@ function refreshSelectionActions(sels){
     }
   }
   const group=!REC.armed&&unlocked.length===sels.length&&unlocked.length>1&&new Set(unlocked.map(s=>s.lid)).size===1&&!unlocked.some(s=>s.o.mirror||s.o.skel||s.o.sbind||s.o.skin);
-  const ungroup=unlocked.some(s=>s.o.kind==='group')&&!sels.some(s=>s.o.mirror||s.o.sbind||s.o.skin);
+  const ungroup=unlocked.some(s=>s.o.kind==='group')&&!sels.some(s=>s.o.mirror||s.o.skin||
+    (s.o.sbind && (s.o.kind!=='group'||REC.armed)));
   const enabled={backward,forward,back:backward,front:forward,group,ungroup};
   document.querySelectorAll('#kSelectBar [data-karrange]').forEach(b=>{b.disabled=!enabled[b.dataset.karrange];});
   return enabled;
@@ -11974,8 +11975,19 @@ function ungroupSel() {
       const idx = kf.objs.findIndex((o) => o.id === gs.id);
       if (idx < 0) continue;
       const g = kf.objs[idx], kids = [];
+      const bind=g.sbind;
+      // Compose in the joint's local frame, even when the stored group
+      // transform predates the current pose. Preserve bone vs node binding.
+      const parent=matOf(bind ? {...g.t,x:bind.lx,y:bind.ly,r:bind.lr} : g.t);
       for (const c of g.children) {
-        C.setObjMatrix(c, mmul(matOf(g.t), matOf(c.t)));
+        C.setObjMatrix(c, mmul(parent, matOf(c.t)));
+        if(bind){
+          c.sbind={...bind,lx:c.t.x,ly:c.t.y,lr:c.t.r};
+          const pose=gs.o.t, angle=(pose.r-bind.lr)*Math.PI/180;
+          const dx=c.t.x-bind.lx,dy=c.t.y-bind.ly;
+          c.t={...c.t,x:pose.x+dx*Math.cos(angle)-dy*Math.sin(angle),
+            y:pose.y+dx*Math.sin(angle)+dy*Math.cos(angle),r:pose.r-bind.lr+c.t.r};
+        }
         c.op = C.nz(c.op, 1) * C.nz(g.op, 1);copies.set(c.id,c);c.id = uid();
         kids.push(c); newSel.push({ lid, id: c.id });
       }
