@@ -43,6 +43,8 @@
 }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--fg); font-family: var(--f-ui); font-size: 13px; overflow: hidden; }
+body, button { -webkit-user-select:none; user-select:none; }
+input, textarea, [contenteditable="true"], pre, code, #mBody p, #prevErr { -webkit-user-select:text; user-select:text; }
 * { box-sizing: border-box; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
