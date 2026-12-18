@@ -870,10 +870,51 @@ function refreshSelectionActions(sels){
   document.querySelectorAll('#kSelectBar [data-karrange]').forEach(b=>{b.disabled=!enabled[b.dataset.karrange];});
   return enabled;
 }
+function smartSelection(sels) {
+  const st=sels[0]?.o.smartStroke;
+  const shared=st && sels.every(s=>s.o.smartStroke?.id===st.id) ? st : null;
+  const valid=sels.every(({lid,o})=>!getLayer(lid).locked && !getLayer(lid).mask &&
+    o.kind==='path' && !o.skel && !o.invisMask && (shared || o.fill));
+  return {shared,enabled:valid && !REC.armed && (!!shared || sels.length>1)};
+}
+function editSmartStroke(patch) {
+  const sels=selEval(), {shared,enabled}=smartSelection(sels);
+  if(!enabled || (patch && !shared))return;
+  const first=sels[0].o;
+  const next=patch ? {...shared,...patch} : shared ? null :
+    {id:uid(),color:first.stroke || S.style.stroke || '#121428',width:first.sw || 1,both:false};
+  const changes=[];
+  function visit(o,l){
+    if(shared ? o.smartStroke?.id===shared.id : sels.some(s=>s.lid===l.id && s.id===o.id)){
+      changes.push({o,l});
+    }
+    if(o.kind==='group')for(const ch of o.children)visit(ch,l);
+  }
+  for(const l of layers())for(const k of l.kfs)for(const o of k.objs)visit(o,l);
+  if(changes.some(({l})=>l.locked)){refreshProps();return toast('Unlock all Smart Stroke layers first.');}
+  if(!changes.length)return;
+  pushUndo();
+  for(const {o} of changes){
+    if(next)o.smartStroke={...next};
+    else delete o.smartStroke;
+  }
+  commit();updateHistoryButtons();
+}
 function refreshProps() {
   if (!S.doc) return;
   skeletonPanel();
   const sels = selEval(), one = sels.length === 1 ? sels[0] : null, st = S.style;
+  const smart=smartSelection(sels);
+  $('#bSmart').disabled=!smart.enabled;
+  $('#bSmart').setAttribute('aria-pressed',String(!!smart.shared));
+  $('#bSmart').title=smart.shared?'Remove Smart Stroke from the entire group':'Smart Stroke — select two or more filled shapes';
+  $('#smartPanel').hidden=!smart.shared;
+  if(smart.shared){
+    $('#smartColor').value=smart.shared.color;
+    $('#smartWidth').value=smart.shared.width;
+    $('#smartBoth').checked=smart.shared.both;
+    for(const input of $$('#smartPanel input'))input.disabled=!smart.enabled;
+  }
   const selectionActions=refreshSelectionActions(sels);refreshEditorHideButtons();
   $('#selInfo').textContent = sels.length ? (one ? (one.o.mirror ? 'mirror' : one.o.kind === 'group' ? 'group' : one.o.kind === 'clip' ? 'symbol' : one.o.kind === 'text' ? 'text' : one.o.kind === 'image' ? 'image' : 'path') : sels.length + ' objects') : 'none';
   let src = null;
@@ -1397,6 +1438,7 @@ function ungroupSel() {
       kf.objs.splice(idx, 1, ...kids);
     }
   }
+  separateSmartCopies(copies);
   for(const c of copies.values())if(c.sbind&&copies.has(c.sbind.to))c.sbind.to=copies.get(c.sbind.to).id;
   for(const c of copies.values())if(c.skin&&copies.has(c.skin.to))c.skin.to=copies.get(c.skin.to).id;
   S.sel = newSel; commit();
@@ -1438,6 +1480,18 @@ function duplicateUniqueSymbol(nested){
   C.setLib(S.doc.lib);commit();refreshAll();renderLibrary(true);
   toast(nested?'Duplicated symbol with '+plan.definitions.size+' independent symbol definition(s).':'Duplicated as an independent symbol. Nested symbols remain shared.');
 }
+function separateSmartCopies(copies) {
+  const ids=new Map();
+  function visit(o){
+    const st=o.smartStroke;
+    if(st){
+      if(!ids.has(st.id))ids.set(st.id,uid());
+      st.id=ids.get(st.id);
+    }
+    if(o.kind==='group')o.children.forEach(visit);
+  }
+  copies.forEach(visit);
+}
 function duplicateSel() {
   if (!S.sel.length) return;
   pushUndo();
@@ -1451,6 +1505,7 @@ function duplicateSel() {
       kf.objs.splice(i + 1, 0, c); newSel.push({ lid: l.id, id: c.id });
     }
   }
+  separateSmartCopies(copies);
   for(const c of copies.values())if(c.sbind&&copies.has(c.sbind.to))c.sbind.to=copies.get(c.sbind.to).id;
   for(const c of copies.values())if(c.skin&&copies.has(c.skin.to))c.skin.to=copies.get(c.skin.to).id;
   S.sel = newSel; commit();
@@ -1578,6 +1633,7 @@ function pasteClip(inPlace = false) {
   const sel = [];
   const copies=new Map();
   for (const o of S.clipboard) { const c = clone(o); c.id = uid(); if(inPlace)C.setObjMatrix(c,mmul(placement,matOf(c.t)));else {c.t.x += 10 * pasteN; c.t.y += 10 * pasteN;} copies.set(o.id,c);kf.objs.push(c); sel.push({ lid: l.id, id: c.id }); }
+  separateSmartCopies(copies);
   const rigs=skeletonList();
   for(const c of copies.values())if(c.sbind) {
     const rig=copies.get(c.sbind.to)||rigs.find(r=>r.id===c.sbind.to)?.o;
@@ -3764,6 +3820,10 @@ function applyTheme(mode) {
   readTheme();if(S.doc)syncOnionUI();invalidate();
 }
 function init() {
+  $('#bSmart').onclick=()=>editSmartStroke();
+  $('#smartColor').onchange=e=>editSmartStroke({color:e.target.value});
+  $('#smartWidth').onchange=e=>editSmartStroke({width:clamp(+e.target.value,0.1,200)});
+  $('#smartBoth').onchange=e=>editSmartStroke({both:e.target.checked});
   document.title='oskyn '+APP_VERSION;
   initDesktopClose();
   readTheme();

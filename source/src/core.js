@@ -299,7 +299,34 @@ function joinedRasterCuts(objects) {
   }
   return current;
 }
+// Render shared ink behind the fills. Work only on evaluated geometry,
+// leaving object IDs, bone bindings and the original strokes editable.
+function smartEntries(entries) {
+  const groups = new Map(), copies = new Map();
+  for (const e of entries) {
+    if (e.layer.visible === false || e.layer.mask) continue;
+    for (const o of e.objs) {
+      const st = o.smartStroke;
+      if (!st || o.kind !== 'path' || !o.fill || o.invisMask || o.skel) continue;
+      if (!groups.has(st.id)) groups.set(st.id, []);
+      const ink = groups.get(st.id);
+      const path = o._softParts ? {...o, contours:o._softParts.flatMap(p=>p.fill), nz:true} : o;
+      copies.set(o, {before:ink.length ? null : ink, body:st.both ? o : {...path,stroke:null}});
+      ink.push({...path,smartStroke:null,fill:null,grad:null,stroke:st.color,
+        sw:2*st.width,sa:1,dash:'solid',join:'round',cap:'round'});
+    }
+  }
+  if (!copies.size) return entries;
+  return entries.map(e=>({...e,objs:e.objs.flatMap(o=>{
+    const item=copies.get(o);
+    return !item ? [o] : item.before ? [...item.before,item.body] : [item.body];
+  })}));
+}
+function smartChildren(children) {
+  return smartEntries([{layer:{},objs:children}])[0].objs;
+}
 function drawUnits(ctx, entries, opt, drawLayer) {
+  entries=smartEntries(entries);
   entries=entries.map(e=>({...e,objs:joinedRasterCuts(e.objs)}));
   drawLayer = drawLayer || ((c, e, isMask) => { for (const o of e.objs) if (!o.invisMask) drawObj(c, o, isMask ? {} : opt); });
   const units = groupEntries(entries);
@@ -2210,7 +2237,7 @@ function drawObjRaw(ctx, o, opt, noOp) {
     else if(o.mirror){ctx.save();mirrorPixelClip(ctx,{matrix:[1,0,0,1,0,0],width:Math.max(.0001,o.mirror.width),height:Math.max(.0001,o.mirror.height)});for(const ch of o.children)drawObj(ctx,ch,opt);ctx.restore();}
     else if(o.softClip&&o.mask){ctx.save();for(const mask of o.mask){const local=new Path2D(),path=new Path2D();tracePath(local,mask.contours);path.addPath(local,new DOMMatrix(matOf(mask.t)));ctx.clip(path,mask.nz?'nonzero':'evenodd');}for(const ch of o.children)drawObj(ctx,ch,opt);ctx.restore();}
     else if (o.mask) maskedDraw(ctx, (c) => { for (const ch of joinedRasterCuts(o.children)) drawObj(c, ch, opt); }, (c) => { for (const m of o.mask) drawObj(c, m, {strokeBase:opt.strokeBase}); });
-    else for (const ch of joinedRasterCuts(kidsOf(o))) drawObj(ctx, ch, opt);
+    else for (const ch of smartChildren(joinedRasterCuts(kidsOf(o)))) drawObj(ctx, ch, opt);
   } else if (o.kind === 'image') {
     ctx.save();
     if(o.contours){const mask=new Path2D();tracePath(mask,imageMaskContours(o));ctx.clip(mask,'evenodd');}
@@ -2311,6 +2338,7 @@ function svgMasked(maskObjs, inner) {
   return '<mask id="' + id + '" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">' + maskObjs.map(objSVG).join('') + '</mask><g mask="url(#' + id + ')">' + inner + '</g>';
 }
 function layersSVG(entries) {
+  entries=smartEntries(entries);
   let body = '';
   const masks = [];
   entries.forEach((e, li) => {
@@ -2362,7 +2390,7 @@ function objSVG(o) {
   const blurDef = blurId ? '<defs><filter id="' + blurId + '" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="' + blur + '"/></filter></defs>' : '';
   const blurAttr = blurId ? ' filter="url(#' + blurId + ')"' : '';
   const wrapBlur = (svg) => blurId ? blurDef + '<g' + blurAttr + '>' + svg + '</g>' : svg;
-  if (o.kind === 'group') { const inner = o._layerEntries?layersSVG(o._layerEntries):o.children.map(objSVG).join(''); return wrapBlur('<g transform="' + tr + '"' + opa + '>' + (o.mask ? svgMasked(o.mask, inner) : inner) + '</g>'); }
+  if (o.kind === 'group') { const inner = o._layerEntries?layersSVG(o._layerEntries):smartChildren(o.children).map(objSVG).join(''); return wrapBlur('<g transform="' + tr + '"' + opa + '>' + (o.mask ? svgMasked(o.mask, inner) : inner) + '</g>'); }
   if (o.kind === 'clip') {
     const pv = o.pv ? '<g transform="translate(' + -o.pv[0] + ' ' + -o.pv[1] + ')">' : '<g>';
     return wrapBlur('<g transform="' + tr + '"' + opa + '>' + pv + kidsOf(o).map(objSVG).join('') + '</g></g>');

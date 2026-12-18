@@ -248,3 +248,9 @@ Original project: [papptimus/Onionskyn](https://github.com/papptimus/Onionskyn),
 The original documentation and changelog are retained in [docs/upstream](docs/upstream) as historical references. Their names, shortcuts and build instructions may differ from this version. Report oskyn issues in this repository rather than to the original author's support address.
 
 oskyn is not affiliated with Adobe or Inkscape.
+
+## Σ Smart Stroke
+
+In Selection (V), select at least two filled vector paths and press **Σ**. The parts can be on separate unlocked layers. The shared outline is drawn behind their fills across matching keyframes. Use overlapping, opaque parts for clean joints. Translucent fills can reveal the underlying lines. Keep the parts in the same mask and group context.
+
+Select any member to change the colour and outside width in **Object → Σ Outline**. Enable **Keep individual strokes** to show the original strokes as well. Press **Σ** on a member to remove the shared outline from the whole set. Ordinary grouping, transforms and bone bindings stay independent.
