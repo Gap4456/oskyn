@@ -1,0 +1,24 @@
+OSKYN  |  Windows 10/11 x64  |  Electron 45.8.2
+
+GATAVĀ PROGRAMMA
+Izpako visu Oskyn-Windows-x64.zip. Atver Oskyn.exe.
+Saglabā kopā visu mapi ar DLL, locales un resources.
+Programmai nav vajadzīga Node.js instalācija. Windows var parādīt
+SmartScreen brīdinājumu, jo šī versija nav digitāli parakstīta.
+
+ĀTRĀ ATJAUNOŠANA
+Aizver Oskyn un saglabā vecās mapes kopiju. Ja mainījies tikai redaktors,
+aizstāj resources\app\oskyn.html ar jauno Oskyn HTML failu.
+Ja lejuplādēji index.html, pārsauc to par oskyn.html.
+Izmanto tikai paša uzticama Oskyn projekta failus.
+
+JAUNAS MAPES IZVEIDE NO OSKYN-BUILDER
+1. Izpako Oskyn-Builder.zip rakstāmā mapē. Instalē Node.js 24 LTS.
+2. Redaktors jau ir app\oskyn.html. To var nomainīt pirms būvēšanas.
+3. Palaid BUILD.cmd. Pirmoreiz būs nepieciešams internets un aptuveni
+   1 GB brīvas vietas. Skripts pārbaudīs Electron ZIP kontrolsummu.
+4. Rezultāts būs Oskyn-Windows-x64\Oskyn.exe. Pirms atkārtotas būvēšanas
+   pārvieto vai pārsauc iepriekšējo rezultāta mapi.
+5. Lai mainītu ikonu, nomaini app\oskyn.ico pirms būvēšanas.
+
+Redaktora pirmkods un licences: https://github.com/Gap4456/oskyn
