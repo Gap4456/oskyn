@@ -2514,9 +2514,18 @@ function quantize(rgba, n, maxC) {
       for (const e of box) { c += e.c; r += e.r; g += e.g; b += e.b; rkIndex.set(e.rk, i); }
       palette[i * 3] = Math.round(r / c); palette[i * 3 + 1] = Math.round(g / c); palette[i * 3 + 2] = Math.round(b / c);
     });
+    // Keep dominant flat fills exact. A rounded box mean can otherwise
+    // accumulate diffusion error across thousands of identical pixels.
+    const dominant = new Uint32Array(count);
     for (const k of keys) {
       const r = k >> 16, g = (k >> 8) & 255, b = k & 255;
-      lut.set(k, rkIndex.get(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)));
+      const i = rkIndex.get(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+      lut.set(k, i);
+      const frequency = hist.get(k);
+      if (frequency > dominant[i] && frequency >= Math.max(8, n / (maxC * 8))) {
+        dominant[i] = frequency;
+        palette.set([r,g,b], i*3);
+      }
     }
   }
   const idx = new Uint8Array(n);
@@ -2534,10 +2543,17 @@ function remapDither(rgba, w, h, q, mode, amt, skip) {
     for (let i = 0; i < cnt; i++) { const dr = pal[i * 3] - r, dg = pal[i * 3 + 1] - g, db = pal[i * 3 + 2] - b, d = dr * dr * 3 + dg * dg * 4 + db * db * 2; if (d < bd) { bd = d; best = i; } }
     cache[k] = best; return best;
   };
+  // Do not tint exact palette matches or carry errors across solid fills.
+  function exact(p) {
+    const i=q.idx[p], j=i*3, k=p*4;
+    if (pal[j]!==rgba[k] || pal[j+1]!==rgba[k+1] || pal[j+2]!==rgba[k+2]) return false;
+    idx[p]=i;
+    return true;
+  }
   if (mode === 'pattern') {
     const M = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const p = y * w + x; if (skip && skip[p]) continue;
+      const p = y * w + x; if ((skip && skip[p]) || exact(p)) continue;
       const o = ((M[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * 72 * amt;
       idx[p] = near(rgba[p * 4] + o, rgba[p * 4 + 1] + o, rgba[p * 4 + 2] + o);
     }
@@ -2547,10 +2563,10 @@ function remapDither(rgba, w, h, q, mode, amt, skip) {
   for (let i = 0; i < w * h; i++) { buf[i * 3] = rgba[i * 4]; buf[i * 3 + 1] = rgba[i * 4 + 1]; buf[i * 3 + 2] = rgba[i * 4 + 2]; }
   const spread = (p, er, eg, eb, f) => { buf[p * 3] += er * f; buf[p * 3 + 1] += eg * f; buf[p * 3 + 2] += eb * f; };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = y * w + x; if (skip && skip[p]) continue;
+    const p = y * w + x; if ((skip && skip[p]) || exact(p)) continue;
     const r = buf[p * 3], g = buf[p * 3 + 1], b = buf[p * 3 + 2], i = near(r, g, b);
     idx[p] = i;
-    const er = (r - pal[i * 3]) * amt, eg = (g - pal[i * 3 + 1]) * amt, eb = (b - pal[i * 3 + 2]) * amt;
+    const er = clamp(r - pal[i * 3],-32,32) * amt, eg = clamp(g - pal[i * 3 + 1],-32,32) * amt, eb = clamp(b - pal[i * 3 + 2],-32,32) * amt;
     if (x + 1 < w) spread(p + 1, er, eg, eb, 7 / 16);
     if (y + 1 < h) { if (x > 0) spread(p + w - 1, er, eg, eb, 3 / 16); spread(p + w, er, eg, eb, 5 / 16); if (x + 1 < w) spread(p + w + 1, er, eg, eb, 1 / 16); }
   }
