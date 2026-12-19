@@ -260,6 +260,13 @@
       <div id="dscenesRow" style="display:none"><div class="row"><span>Scenes</span><div class="ctl" id="dscenes" style="flex-wrap:wrap;gap:4px"></div></div></div>
       <div class="row"><span>Pasteboard</span><div class="ctl"><input type="color" id="pbg" aria-label="Pasteboard colour"><button class="tbtn" id="pbgReset" title="Back to the theme colour">Reset</button></div></div>
       <div class="row" style="margin-top:8px"><span>Stage</span><div class="ctl"><input type="checkbox" id="stageOn" checked title="Show stage colour. Uncheck for transparency." aria-label="Show stage colour"><input type="color" id="dbg" aria-label="Stage colour"></div></div>
+      <section id="camPanel" hidden>
+        <h3>Camera</h3>
+        <div class="row"><span>Zoom %</span><div class="ctl"><input type="number" id="camZoom" min="5" max="2000" step="any" aria-label="Camera zoom percent"></div></div>
+        <div class="mini"><button id="camMinus">−</button><button id="camPlus">+</button><button id="camReset">Reset</button><button id="camRatio" title="Resize document and camera to 1280 × 800">16:10</button></div>
+        <div class="row"><label><input id="camShow" type="checkbox"> Show frame</label></div>
+        <p class="hint">Drag to move · Wheel to zoom<br>16:10 resizes document to 1280 × 800</p>
+      </section>
       <section id="spPanel">
         <h3>Sprite Pivot</h3>
         <div id="spLayout">

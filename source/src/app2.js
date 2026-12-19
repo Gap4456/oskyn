@@ -18,7 +18,8 @@ const TOOLS = [
   { id: 'mirror', k: 'M', n: 'Mirror (drag from toolbar or draw a frame; filled vector paths)', svg: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5L2 10l5 5zM13 5l5 5-5 5z"/>', cur: 'crosshair' },
   { id: 'bone', k: 'J', n: 'Bones (click to place a bone; hover a joint for actions)', svg: '<circle cx="4" cy="10" r="3" stroke-dasharray="3 2"/><circle cx="16" cy="10" r="3" stroke-dasharray="3 2"/><path d="M7 10h6" stroke-dasharray="2 2"/>', cur: 'crosshair' },
   { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; double-click line to add stop)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
-  { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' }
+  { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' },
+  { id:'camera', k:'C', n:'Camera (drag to move, wheel to zoom)', svg:'<rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 8l5-3v10l-5-3z"/>', cur:'move' },
 ];
 function buildTools() {
   const box = $('#tools');
@@ -63,7 +64,39 @@ function rememberDrawingColour(colour){
   S.style.drawColor=colour;S.style.bcolor=colour;S.style.fb.color=colour;
   for(const id of ['bcolor','fb_color']){const el=document.getElementById(id);if(el)setVal(el,colour);}
 }
+const cameraState=()=>S.doc.camera||{x:.5,y:.5,z:1,show:true};
+function cameraChange(patch){
+  if(S.edit.length)return;
+  pushUndo();
+  S.doc.camera={...cameraState(),...patch};
+  invalidate();
+}
+function cameraZoom(z){
+  if(Number.isFinite(z))cameraChange({z:clamp(z,.05,20)});
+}
+$('#camZoom').onchange=e=>cameraZoom(e.target.valueAsNumber/100);
+$('#camMinus').onclick=()=>cameraZoom(cameraState().z/1.2);
+$('#camPlus').onclick=()=>cameraZoom(cameraState().z*1.2);
+$('#camReset').onclick=()=>cameraChange({x:.5,y:.5,z:1});
+$('#camShow').onchange=e=>cameraChange({show:e.target.checked});
+function cameraGuide(){
+  const d=S.doc,active=S.tool==='camera',c=cameraState();
+  $('#camPanel').hidden=!!S.edit.length||(!active&&!d.camera);
+  $('#camShow').checked=c.show;
+  if(document.activeElement!==$('#camZoom'))$('#camZoom').value=Math.round(c.z*10000)/100;
+  if(S.playing||S.edit.length||!c.show||(!active&&!d.camera))return;
+  const {px,py,z}=S.view,w=d.w*z/c.z,h=d.h*z/c.z;
+  const x=px+d.w*c.x*z-w/2,y=py+d.h*c.y*z-h/2;
+  const ctx=sctx;
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.beginPath();ctx.rect(0,0,stageW,stageH);ctx.rect(x,y,w,h);
+  ctx.fillStyle='rgba(12,18,32,.24)';ctx.fill('evenodd');
+  ctx.lineWidth=3;ctx.strokeStyle='#213047';ctx.strokeRect(x,y,w,h);
+  ctx.lineWidth=1.5;ctx.strokeStyle='#61f2df';ctx.strokeRect(x,y,w,h);
+  ctx.restore();
+}
 function setTool(id) {
+  if(id==='camera'&&S.edit.length){protest('Exit symbol editing to use Camera.');return;}
   if(id!==S.tool){clearProtest();S.multiNodeRefs=[];}
   if(id!=='dropper'){panelPicker=false;document.body.classList.remove('screen-pick-fallback');}
   if(S.drag?.type==='skeleton'&&id!==S.tool){if(S.drag.started)commit();S.drag=null;}
@@ -86,6 +119,7 @@ function setTool(id) {
       if (id === 'fluid' && was !== 'fluid') { if (S.tab !== 'brush') S.tabBefore = S.tab; }
       else if (id !== 'fluid' && S.tab === 'brush') setTab(S.tabBefore && S.tabBefore !== 'brush' ? S.tabBefore : 'obj');
     } }
+  if(id==='camera'){setTab('doc');if(!S.doc.camera||!S.doc.camera.show)cameraChange({show:true});}
   if (id === 'text') autoTab('text'); else if (id === 'fluid') autoTab('brush');
   skeletonAimClear();SK.menuLock=null;SK.rigidPick=null;SK.binding=false;SK.bindTarget=null;SK.angleEdit=null;SK.angleHover=null;
   SK.placeReady=id==='bone';
@@ -200,6 +234,10 @@ window.addEventListener('wheel', e => {
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   const p=stagePt(e),unit=e.deltaMode===1?16:e.deltaMode===2?stageH:1,dx=e.deltaX*unit,dy=e.deltaY*unit;
+  if(S.tool==='camera'&&!S.edit.length&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&dy){
+    if(!S.drag)cameraZoom(cameraState().z*Math.exp(clamp(-dy*.0015,-.25,.25)));
+    return;
+  }
   if(e.ctrlKey||e.metaKey||e.altKey)zoomAt(p.sx,p.sy,Math.exp(Math.max(-.18,Math.min(.18,-dy*.0015))));
   else {if(e.shiftKey)S.view.px-=dx||dy;else {S.view.px-=dx;S.view.py-=dy;}S.autoFit=false;invalidate();}
 }, { passive: false });
@@ -232,6 +270,10 @@ function onDown(e) {
     return;
   }
   if (e.button !== 0) return;
+  if(S.tool==='camera'){
+    if(!S.edit.length)S.drag={type:'camera',start:p.w,cam:cameraState()};
+    return;
+  }
   S.cursorW = p.w;
   if(S.tool==='select')S.shiftHeld=e.shiftKey;
   // Ctrl selection must win before pivots, handles, curves and object hit-tests.
@@ -275,6 +317,11 @@ function onMove(e) {
   $('#hCoord').textContent = 'x ' + Math.round(p.w.x) + '  y ' + Math.round(p.w.y);
   const d = S.drag;
   if (d) {
+    if(d.type==='camera'){
+      if(!d.started){pushUndo();d.started=true;}
+      S.doc.camera={...d.cam,x:d.cam.x+(p.w.x-d.start.x)/S.doc.w,y:d.cam.y+(p.w.y-d.start.y)/S.doc.h};
+      invalidate();return;
+    }
     if(d.type==='mirror'){mirrorDrag(p.w,e);return;}
     if(d.type==='star'){starDrag(p.w,e);return;}
     if (REC.armed && recordDragTypes.has(d.type) && !recordPrepareDrag(d,p.w)) return;
@@ -321,6 +368,7 @@ function onUp(e) {
   if (REC.drag && REC.drag === S.drag) { recordFinishDrag(); C.freeBind.clear(); return; }
   const p = stagePt(e);
   const d = S.drag;
+  if(d?.type==='camera'){S.drag=null;invalidate();return;}
   if(d?.forceMarquee){
     d.cur=p.w;
     if(e.type==='pointercancel'){S.drag=null;invalidate();return;}

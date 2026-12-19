@@ -578,7 +578,7 @@ let dirty = false;
 function invalidate() {
   if (dirty) return;
   dirty = true;
-  requestAnimationFrame(() => { dirty=false;C.beginRenderEval();try{renderStage();spritePivot.render();drawTimeline();renderProjectButtons();}finally{C.endRenderEval();} });
+  requestAnimationFrame(() => { dirty=false;C.beginRenderEval();try{renderStage();cameraGuide();spritePivot.render();drawTimeline();renderProjectButtons();}finally{C.endRenderEval();} });
 }
 let saveTimer = 0;
 /* keep attached symbols in step with their bones; one the user just moved is re-attached from its new spot */
@@ -860,7 +860,7 @@ function renderStage() {
   if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   ctx.restore();
   if (!inSym) { ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
-  if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); }
+  if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); if(!inSym)ctx.transform(...C.cameraMatrix(d)); }
   drawFrameObjs(ctx, S.frame, { ghosts: !S.playing, editorZones: true });
   if(MIR.active&&!MIR.id&&!S.playing)mirrorPreview(ctx);
   if(S.onion.on&&!S.playing){

@@ -1260,6 +1260,7 @@ function bindProps() {
     }
     fitView();
   }
+  on('#camRatio','click',()=>setStageSize(1280,800));
   on('#dHD', 'click', () => setStageSize(1920, 1080));
   on('#dOriginal', 'click', () => setStageSize(640, 360));
   on('#dSprite', 'click', () => {
@@ -2532,6 +2533,7 @@ function renderFrameCanvas(t, scale, o) {
   const x = c.getContext('2d', { willReadFrequently: true });
   x.scale(c.width / d.w, c.height / d.h);
   if (!o.transparent) { x.fillStyle = d.bg; x.fillRect(0, 0, d.w, d.h); }
+  if (!o.sheet) x.transform(...C.cameraMatrix(d));
   drawFrameObjs(x, t);
   return c;
 }
@@ -2599,7 +2601,7 @@ function buildPlayerHTML(debug, withSound) { return buildPlayer({ debug: !!debug
 let previewDocument=null;
 function symbolPreviewDocument(){
   const sym=S.edit.at(-1)?.sym;if(!sym)return null;
-  const doc=clone(S.doc);doc.name=sym;doc.lib[sym].layers=clone(S.doc.layers);doc.lib[sym].frames=S.doc.frames;
+  const doc=clone(S.doc);delete doc.camera;doc.name=sym;doc.lib[sym].layers=clone(S.doc.layers);doc.lib[sym].frames=S.doc.frames;
   // Fit the symbol's key poses without changing any editor coordinates or bindings.
   const frames=new Set([0,...layers().flatMap(l=>l.kfs.map(k=>k.f))]);let bounds=null;
   for(const f of frames)for(const {objs} of C.evalDoc(S.doc,f))for(const o of objs){const b=worldBounds(o);if(b)bounds=bounds?{x0:Math.min(bounds.x0,b.x0),y0:Math.min(bounds.y0,b.y0),x1:Math.max(bounds.x1,b.x1),y1:Math.max(bounds.y1,b.y1)}:{...b};}
@@ -2939,7 +2941,7 @@ async function startExport() {
       const ctx = sheet.getContext('2d');
       for (let i = 0; i < n; i++) {
         if (cancelled) return;
-        const frame = renderFrameCanvas(a + i, s.scale / 100, { transparent: s.transp });
+        const frame = renderFrameCanvas(a + i, s.scale / 100, { sheet:true, transparent: s.transp });
         ctx.drawImage(frame, i % g.columns * g.w, Math.floor(i / g.columns) * g.h, g.w, g.h);
         prog(i + 1, n); await tickMs();
       }
@@ -2980,7 +2982,7 @@ async function startExport() {
     const [w, h] = xDims(s, true), c = document.createElement('canvas');
     c.width = w; c.height = h;
     const x = c.getContext('2d', { alpha: !!s.alpha });
-    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); drawFrameObjs(x, f); };
+    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d)); drawFrameObjs(x, f); };
     draw(a);
     const bps = { low: 2e6, medium: 5e6, high: 10e6, max: 20e6 }[s.quality] || 1e7;
     const mix=await videoAudioMix(d.fps);
@@ -3728,7 +3730,7 @@ function showReport() {
 
 /* ---------- keyboard ---------- */
 window.addEventListener('keyup',e=>{if(e.key==='Control'&&!S.drag&&['select','node','mirror'].includes(S.tool))stage.style.cursor=TOOLS.find(t=>t.id===S.tool)?.cur||'default';});
-const KEYTOOL = { t: 'text', v: 'select', a: 'node', p: 'pen', y: 'pencil', b: 'brush', e: 'eraser', j: 'bone', f: 'fluid', l: 'line', r: 'rect', o: 'ellipse', k: 'bucket', i: 'dropper', h: 'hand', g: 'gradient', m: 'mirror' };
+const KEYTOOL = { c:"camera", t: 'text', v: 'select', a: 'node', p: 'pen', y: 'pencil', b: 'brush', e: 'eraser', j: 'bone', f: 'fluid', l: 'line', r: 'rect', o: 'ellipse', k: 'bucket', i: 'dropper', h: 'hand', g: 'gradient', m: 'mirror' };
 window.addEventListener('keydown', (e) => {
   const t = e.target, tag = (t.tagName || '').toLowerCase();
   const typing = (tag === 'input' && ['text', 'number'].includes(t.type)) || tag === 'select' || tag === 'textarea';
