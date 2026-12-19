@@ -2429,15 +2429,29 @@ function objSVG(o) {
   return wrapBlur(defs + '<path'+(o.crispMask?' shape-rendering="crispEdges"':'')+' transform="' + tr + '" d="' + pathD(o.contours) + '" ' + fillAttr + stroke + opa + '/>');
 }
 // Camera centre is relative to the document, so resizing keeps the framing.
-function cameraMatrix(doc) {
-  const {x=.5,y=.5,z=1}=doc.camera||{};
+function cameraAt(doc,frame=0) {
+  const c=doc.camera||{x:.5,y:.5,z:1,show:true};
+  let left=c, start=0;
+  for(const key of c.keys||[]){
+    if(key.f>=doc.frames) break;
+    if(key.f>frame){
+      const t=(frame-start)/(key.f-start);
+      const mix=k=>left[k]+(key[k]-left[k])*t;
+      return {x:mix('x'),y:mix('y'),z:mix('z'),show:c.show};
+    }
+    left=key;start=key.f;
+  }
+  return {x:left.x,y:left.y,z:left.z,show:c.show};
+}
+function cameraMatrix(doc,frame=0) {
+  const {x,y,z}=cameraAt(doc,frame);
   return [z,0,0,z,doc.w*(.5-x*z),doc.h*(.5-y*z)];
 }
 function frameSVG(doc, t) {
   _gid = 0;
   let body = '';
   body = layersSVG(evalDoc(doc, t));
-  if(doc.camera) body='<g transform="matrix('+cameraMatrix(doc).join(' ')+')">'+body+'</g>';
+  if(doc.camera) body='<g transform="matrix('+cameraMatrix(doc,t).join(' ')+')">'+body+'</g>';
   return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + doc.w + '" height="' + doc.h + '" viewBox="0 0 ' + doc.w + ' ' + doc.h + '">\n' + (doc.bg && doc.bg !== 'transparent' ? '<rect width="100%" height="100%" fill="' + esc(doc.bg) + '"/>\n' : '') + body + '\n</svg>\n';
 }
 
@@ -3464,7 +3478,7 @@ root.FCCore = {
   skeletonUnwrap, skeletonJointLimit, skeletonLimitDirection, skeletonApplyLimits,
   softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
-  rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
+  rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
   as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
 };
 })(typeof window !== 'undefined' ? window : globalThis);

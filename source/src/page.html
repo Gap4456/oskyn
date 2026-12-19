@@ -329,6 +329,12 @@
           <button class="tbtn k-all-layer" id="lLockAll" type="button" title="Lock all layers" aria-label="Lock or unlock all layers"></button>
         </div>
         <canvas id="tlRuler"></canvas>
+        <div id="camRow" hidden>
+          <button class="tbtn" id="camSelect">Camera</button>
+          <button class="tbtn" id="camAdd" title="Save current camera position and zoom">+ Key</button>
+          <button class="tbtn" id="camRemove" title="Remove camera key">− Key</button>
+        </div>
+        <canvas id="camTrack" hidden title="Camera · Click or drag to scrub · Automatic linear tween"></canvas>
         <div class="tl-layers" id="tlLayers"></div>
         <canvas id="tlCells"></canvas>
       </div>

@@ -175,6 +175,11 @@ body.screen-pick-fallback,body.screen-pick-fallback * { cursor:crosshair !import
 .tl-corner .tbtn { height: 22px; min-width: 22px; padding: 0 4px; }
 .tl-corner svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #tlRuler { position: sticky; top: 0; z-index: 3; display: block; cursor: ew-resize; touch-action: none; }
+.tl-inner { grid-auto-rows:max-content; }
+#camRow:not([hidden]) { display:flex; position:sticky; left:0; z-index:4; background:var(--panel); align-items:center; gap:5px; padding:0 6px; border-bottom:1px solid var(--line); }
+#camSelect { flex:1; text-align:left; font-weight:bold; }
+#camSelect[aria-pressed=true] { color:var(--accent); }
+#camTrack { cursor:ew-resize; touch-action:none; }
 .tl-layers { position: sticky; left: 0; z-index: 4; background: var(--panel); border-right: 1px solid var(--line); }
 #tlCells { display: block; touch-action: none; }
 .lrow.mask .lname::after { content: ' ◐'; color: var(--accent); }

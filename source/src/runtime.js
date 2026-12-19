@@ -533,7 +533,7 @@ function create(doc, cv, opt) {
     if (doc.bg && doc.bg !== 'transparent') { ctx.fillStyle = doc.bg; ctx.fillRect(0, 0, doc.w, doc.h); } else ctx.clearRect(0, 0, doc.w, doc.h);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.clip();
     entries.length = 0;
-    ctx.transform(...Core.cameraMatrix(doc));
+    ctx.transform(...Core.cameraMatrix(doc,rootInst.cur));
     renderInst(rootInst);
     ctx.restore();
   }

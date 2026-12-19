@@ -175,6 +175,11 @@ body.screen-pick-fallback,body.screen-pick-fallback * { cursor:crosshair !import
 .tl-corner .tbtn { height: 22px; min-width: 22px; padding: 0 4px; }
 .tl-corner svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #tlRuler { position: sticky; top: 0; z-index: 3; display: block; cursor: ew-resize; touch-action: none; }
+.tl-inner { grid-auto-rows:max-content; }
+#camRow:not([hidden]) { display:flex; position:sticky; left:0; z-index:4; background:var(--panel); align-items:center; gap:5px; padding:0 6px; border-bottom:1px solid var(--line); }
+#camSelect { flex:1; text-align:left; font-weight:bold; }
+#camSelect[aria-pressed=true] { color:var(--accent); }
+#camTrack { cursor:ew-resize; touch-action:none; }
 .tl-layers { position: sticky; left: 0; z-index: 4; background: var(--panel); border-right: 1px solid var(--line); }
 #tlCells { display: block; touch-action: none; }
 .lrow.mask .lname::after { content: ' ◐'; color: var(--accent); }
@@ -921,6 +926,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <button class="tbtn k-all-layer" id="lLockAll" type="button" title="Lock all layers" aria-label="Lock or unlock all layers"></button>
         </div>
         <canvas id="tlRuler"></canvas>
+        <div id="camRow" hidden>
+          <button class="tbtn" id="camSelect">Camera</button>
+          <button class="tbtn" id="camAdd" title="Save current camera position and zoom">+ Key</button>
+          <button class="tbtn" id="camRemove" title="Remove camera key">− Key</button>
+        </div>
+        <canvas id="camTrack" hidden title="Camera · Click or drag to scrub · Automatic linear tween"></canvas>
         <div class="tl-layers" id="tlLayers"></div>
         <canvas id="tlCells"></canvas>
       </div>
@@ -3379,15 +3390,29 @@ function objSVG(o) {
   return wrapBlur(defs + '<path'+(o.crispMask?' shape-rendering="crispEdges"':'')+' transform="' + tr + '" d="' + pathD(o.contours) + '" ' + fillAttr + stroke + opa + '/>');
 }
 // Camera centre is relative to the document, so resizing keeps the framing.
-function cameraMatrix(doc) {
-  const {x=.5,y=.5,z=1}=doc.camera||{};
+function cameraAt(doc,frame=0) {
+  const c=doc.camera||{x:.5,y:.5,z:1,show:true};
+  let left=c, start=0;
+  for(const key of c.keys||[]){
+    if(key.f>=doc.frames) break;
+    if(key.f>frame){
+      const t=(frame-start)/(key.f-start);
+      const mix=k=>left[k]+(key[k]-left[k])*t;
+      return {x:mix('x'),y:mix('y'),z:mix('z'),show:c.show};
+    }
+    left=key;start=key.f;
+  }
+  return {x:left.x,y:left.y,z:left.z,show:c.show};
+}
+function cameraMatrix(doc,frame=0) {
+  const {x,y,z}=cameraAt(doc,frame);
   return [z,0,0,z,doc.w*(.5-x*z),doc.h*(.5-y*z)];
 }
 function frameSVG(doc, t) {
   _gid = 0;
   let body = '';
   body = layersSVG(evalDoc(doc, t));
-  if(doc.camera) body='<g transform="matrix('+cameraMatrix(doc).join(' ')+')">'+body+'</g>';
+  if(doc.camera) body='<g transform="matrix('+cameraMatrix(doc,t).join(' ')+')">'+body+'</g>';
   return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="' + doc.w + '" height="' + doc.h + '" viewBox="0 0 ' + doc.w + ' ' + doc.h + '">\n' + (doc.bg && doc.bg !== 'transparent' ? '<rect width="100%" height="100%" fill="' + esc(doc.bg) + '"/>\n' : '') + body + '\n</svg>\n';
 }
 
@@ -4414,7 +4439,7 @@ root.FCCore = {
   skeletonUnwrap, skeletonJointLimit, skeletonLimitDirection, skeletonApplyLimits,
   softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
-  rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
+  rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
   as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
 };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -4954,7 +4979,7 @@ function create(doc, cv, opt) {
     if (doc.bg && doc.bg !== 'transparent') { ctx.fillStyle = doc.bg; ctx.fillRect(0, 0, doc.w, doc.h); } else ctx.clearRect(0, 0, doc.w, doc.h);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.clip();
     entries.length = 0;
-    ctx.transform(...Core.cameraMatrix(doc));
+    ctx.transform(...Core.cameraMatrix(doc,rootInst.cur));
     renderInst(rootInst);
     ctx.restore();
   }
@@ -5916,7 +5941,7 @@ function renderStage() {
   if (!inSym) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * dpr; ctx.shadowOffsetY = 3 * dpr; ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
   ctx.restore();
   if (!inSym) { ctx.fillStyle = d.stageTransparent ? checkerFill(ctx, z) : d.bg; ctx.fillRect(0, 0, d.w, d.h); }
-  if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); if(!inSym)ctx.transform(...C.cameraMatrix(d)); }
+  if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); if(!inSym)ctx.transform(...C.cameraMatrix(d,S.frame)); }
   drawFrameObjs(ctx, S.frame, { ghosts: !S.playing, editorZones: true });
   if(MIR.active&&!MIR.id&&!S.playing)mirrorPreview(ctx);
   if(S.onion.on&&!S.playing){
@@ -6196,11 +6221,25 @@ function rememberDrawingColour(colour){
   S.style.drawColor=colour;S.style.bcolor=colour;S.style.fb.color=colour;
   for(const id of ['bcolor','fb_color']){const el=document.getElementById(id);if(el)setVal(el,colour);}
 }
-const cameraState=()=>S.doc.camera||{x:.5,y:.5,z:1,show:true};
+const cameraState=()=>C.cameraAt(S.doc,S.frame);
+function writeCamera(patch){
+  const c=S.doc.camera??={x:.5,y:.5,z:1,show:true};
+  if('show' in patch || !S.frame) Object.assign(c,patch);
+  else {
+    const {x,y,z}=cameraState();
+    const keys=c.keys??=[];
+    const key=keys.find(k=>k.f===S.frame);
+    if(key) Object.assign(key,patch);
+    else {
+      keys.push({f:S.frame,x,y,z,...patch});
+      keys.sort((a,b)=>a.f-b.f);
+    }
+  }
+}
 function cameraChange(patch){
   if(S.edit.length)return;
   pushUndo();
-  S.doc.camera={...cameraState(),...patch};
+  writeCamera(patch);
   invalidate();
 }
 function cameraZoom(z){
@@ -6251,7 +6290,7 @@ function setTool(id) {
       if (id === 'fluid' && was !== 'fluid') { if (S.tab !== 'brush') S.tabBefore = S.tab; }
       else if (id !== 'fluid' && S.tab === 'brush') setTab(S.tabBefore && S.tabBefore !== 'brush' ? S.tabBefore : 'obj');
     } }
-  if(id==='camera'){setTab('doc');if(!S.doc.camera||!S.doc.camera.show)cameraChange({show:true});}
+  if(id==='camera'){S.fsel=null;setTab('doc');if(!S.doc.camera||!S.doc.camera.show)cameraChange({show:true});}
   if (id === 'text') autoTab('text'); else if (id === 'fluid') autoTab('brush');
   skeletonAimClear();SK.menuLock=null;SK.rigidPick=null;SK.binding=false;SK.bindTarget=null;SK.angleEdit=null;SK.angleHover=null;
   SK.placeReady=id==='bone';
@@ -6451,7 +6490,7 @@ function onMove(e) {
   if (d) {
     if(d.type==='camera'){
       if(!d.started){pushUndo();d.started=true;}
-      S.doc.camera={...d.cam,x:d.cam.x+(p.w.x-d.start.x)/S.doc.w,y:d.cam.y+(p.w.y-d.start.y)/S.doc.h};
+      writeCamera({x:d.cam.x+(p.w.x-d.start.x)/S.doc.w,y:d.cam.y+(p.w.y-d.start.y)/S.doc.h});
       invalidate();return;
     }
     if(d.type==='mirror'){mirrorDrag(p.w,e);return;}
@@ -10640,6 +10679,7 @@ function keepPlayheadVisible(reserve = 0) {
   else if (x + CW * (1 + reserve) > tlScroll.scrollLeft + tlScroll.clientWidth) tlScroll.scrollLeft = x + CW * (1 + reserve) - tlScroll.clientWidth + 8;
 }
 function selectLayer(id, fromStage) {
+  if(!fromStage&&S.tool==='camera')setTool('select');
   if (S.layerId !== id) {
     S.layerId = id;
     $$('.lrow').forEach((r) => r.classList.toggle('cur', r.dataset.id === id));
@@ -10962,6 +11002,8 @@ window.addEventListener('keyup',e=>{if(e.key==='F5')frameKeyUndo=null;});
 window.addEventListener('blur',()=>{frameKeyUndo=null;});
 /* ---------- frame actions ---------- */
 function frameAction(kind, continueFrameUndo = false) {
+  if(S.tool==='camera'&&!S.edit.length&&S.doc.camera&&!['key','clearkey'].includes(kind))return protest('Camera tween is automatic. Select a drawing layer to edit its frames.');
+  if(S.tool==='camera'&&!S.edit.length&&S.doc.camera&&['key','clearkey'].includes(kind))return cameraKey(kind==='clearkey');
   const l = curLayer(), f = S.frame, d = S.doc;
   if (!l) return;
   if(kind==='rmframe'){removeSelectedFrames(l,f);return;}
@@ -11078,9 +11120,58 @@ function drawWaves(ctx, l, y, cy, n) {
     ctx.restore();
   }
 }
+// An independent track keeps camera keys out of drawing layer operations.
+const camTrack=$('#camTrack');
+function cameraKey(remove){
+  if(S.edit.length||!S.doc.camera)return;
+  const keys=S.doc.camera.keys||[];
+  const exists=!S.frame||keys.some(k=>k.f===S.frame);
+  if(remove){
+    if(!S.frame||!exists)return;
+    pushUndo();S.doc.camera.keys=keys.filter(k=>k.f!==S.frame);invalidate();
+  } else if(!exists) cameraChange({});
+}
+$('#camSelect').onclick=()=>setTool('camera');
+$('#camAdd').onclick=()=>{setTool('camera');cameraKey(false);};
+$('#camRemove').onclick=()=>cameraKey(true);
+function scrubCamera(e){
+  setFrame(Math.floor((e.clientX-camTrack.getBoundingClientRect().left)/CW));
+}
+camTrack.onpointerdown=e=>{
+  if(e.button!==0)return;
+  if(S.playing)stopPlay();
+  camTrack.setPointerCapture(e.pointerId);
+  setTool('camera');scrubCamera(e);
+};
+camTrack.onpointermove=e=>{if(camTrack.hasPointerCapture(e.pointerId))scrubCamera(e);};
+function drawCameraTrack(){
+  const c=S.doc.camera;
+  $('#camRow').hidden=camTrack.hidden=!c||!!S.edit.length;
+  if(camTrack.hidden)return;
+  $('#camSelect').setAttribute('aria-pressed',String(S.tool==='camera'));
+  const keys=[0,...(c.keys||[]).map(k=>k.f).filter(f=>f<S.doc.frames)];
+  $('#camAdd').disabled=keys.includes(S.frame);
+  $('#camRemove').disabled=!S.frame||!keys.includes(S.frame);
+  if(camTrack.width!==tlR.width||camTrack.height!==tlR.height){
+    camTrack.width=tlR.width;camTrack.height=tlR.height;
+    camTrack.style.width=tlR.style.width;camTrack.style.height=tlR.style.height;
+  }
+  const ctx=camTrack.getContext('2d'),mid=RULER/2;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle=CSSV.cell;ctx.fillRect(0,0,camTrack.width/dpr,RULER);
+  ctx.fillStyle='#239e9644';ctx.fillRect(0,0,(keys.at(-1)+1)*CW,RULER);
+  ctx.fillStyle=CSSV.line;
+  for(let f=0;f<=S.doc.frames;f++)ctx.fillRect(f*CW,0,1,RULER);
+  ctx.fillStyle='#df5739';ctx.fillRect(S.frame*CW+CW/2-1,0,2,RULER);
+  for(const f of keys){
+    ctx.save();ctx.translate((f+.5)*CW,mid);ctx.rotate(Math.PI/4);
+    ctx.fillStyle=f===S.frame?'#df5739':'#087b77';ctx.fillRect(-4,-4,8,8);
+    ctx.strokeStyle='#fff';ctx.strokeRect(-4,-4,8,8);ctx.restore();
+  }
+}
 function drawTimeline() {
   if (!S.doc) return;
-  sizeTimeline();
+  sizeTimeline();drawCameraTrack();
   const d = S.doc, n = d.frames, ls = layers().slice().reverse(), W = n * CW + CW * 4, Hc = ls.length * RH;
   const ctx = tctx;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -11159,7 +11250,7 @@ function drawTimeline() {
 let tlDrag = null;
 // Keep every content-bearing key, including hidden and locked layers.
 function timelineTailMinimum() {
-  let n=1;
+  let n=S.edit.length?1:(S.doc.camera?.keys?.at(-1)?.f||0)+1;
   for(const l of layers())for(const k of l.kfs)
     if(k.objs.length||k.sound||k.script||k.label||k.scene)n=Math.max(n,k.f+1);
   return n;
@@ -13152,7 +13243,7 @@ function renderFrameCanvas(t, scale, o) {
   const x = c.getContext('2d', { willReadFrequently: true });
   x.scale(c.width / d.w, c.height / d.h);
   if (!o.transparent) { x.fillStyle = d.bg; x.fillRect(0, 0, d.w, d.h); }
-  if (!o.sheet) x.transform(...C.cameraMatrix(d));
+  if (!o.sheet && o.useCamera!==false) x.transform(...C.cameraMatrix(d,t));
   drawFrameObjs(x, t);
   return c;
 }
@@ -13441,9 +13532,15 @@ function openExport(fmt) {
     saveXS();
     xSync();
   });
+  let cameraChecked=true;
   const showFmt = () => {
     $$('[data-xf]', body).forEach((b) => { const on = b.dataset.xf === XS.fmt; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     $('#xFields').innerHTML = xBodyHTML(XS.fmt);
+    if(S.doc.camera && XS.fmt!=='sheet'){
+      $('#xFields').insertAdjacentHTML('afterbegin','<label class="row"><input type="checkbox" id="xCamera"> Use camera</label>');
+      $('#xCamera').checked=cameraChecked;
+      $('#xCamera').onchange=e=>{cameraChecked=e.target.checked;};
+    }
     $$('#mFoot button').forEach((b) => { if (b.textContent === 'Export') b.disabled = XS.fmt === 'vid' && typeof MediaRecorder === 'undefined'; });
     xSync(null); saveXS();
   };
@@ -13514,7 +13611,8 @@ async function videoAudioMix(fps) {
 }
 
 async function startExport() {
-  const fmt = XS.fmt, s = XS[fmt] || {}, d = S.doc, name = xBase();
+  const useCamera=$('#xCamera')?.checked!==false;
+  const fmt = XS.fmt, s = XS[fmt] || {}, d = useCamera?S.doc:{...S.doc,camera:undefined}, name = xBase();
   saveXS();
   $('#modal').classList.remove('wide');
   let cancelled = false;
@@ -13529,7 +13627,7 @@ async function startExport() {
   try {
     if (fmt === 'html') {
       prog(0, 1, 'Building…'); await tickMs();
-      const r = buildPlayer({ sound: s.sound, loop: s.loop, center: s.center, resp: s.resp, fill: s.fill, controls: s.controls, bg: s.bg, hidden: s.hidden, pack: s.pack });
+      const r = buildPlayer({ doc:d, sound: s.sound, loop: s.loop, center: s.center, resp: s.resp, fill: s.fill, controls: s.controls, bg: s.bg, hidden: s.hidden, pack: s.pack });
       if (s.pack === 'zip') {
         if (typeof JSZip === 'undefined') throw new Error('The ZIP library did not load.');
         const z = new JSZip();
@@ -13541,7 +13639,7 @@ async function startExport() {
     }
     if (fmt === 'img') {
       if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([C.frameSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
-      const jpeg = s.type === 'jpeg', c = renderFrameCanvas(S.frame, s.scale / 100, { transparent: s.transp && !jpeg });
+      const jpeg = s.type === 'jpeg', c = renderFrameCanvas(S.frame, s.scale / 100, { useCamera, transparent: s.transp && !jpeg });
       const b = await toBlob(c, jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
       if (!b) throw new Error('Could not encode the image.');
       return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + (jpeg ? '.jpg' : '.png'), b);
@@ -13574,7 +13672,7 @@ async function startExport() {
       const zip = new JSZip(), jpeg = s.type === 'jpeg';
       for (let f = a; f <= b; f++) {
         if (cancelled) return;
-        const blob = await toBlob(renderFrameCanvas(f, s.scale / 100, { transparent: s.transp && !jpeg }), jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
+        const blob = await toBlob(renderFrameCanvas(f, s.scale / 100, { useCamera, transparent: s.transp && !jpeg }), jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
         zip.file(name + '_' + String(f + 1).padStart(clamp(s.pad | 0, 1, 6), '0') + (jpeg ? '.jpg' : '.png'), blob);
         prog(f - a + 1, n); await tickMs();
       }
@@ -13587,7 +13685,7 @@ async function startExport() {
       const gw = C.gifWriter(w, h, { loop: s.loop === 'forever' ? 0 : s.loop === 'once' ? -1 : (s.loopN > 1 ? s.loopN - 1 : -1), colors: s.colors, dither: s.dither, ditherAmt: s.ditherAmt / 100, transparent: s.transp, matte: [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] });
       for (let f = a; f <= b; f++) {
         if (cancelled) return;
-        const c = renderFrameCanvas(f, s.scale / 100, { transparent: s.transp });
+        const c = renderFrameCanvas(f, s.scale / 100, { useCamera, transparent: s.transp });
         gw.addFrame(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, delay);
         prog(f - a + 1, n, 'Encoding frame ' + (f - a + 1) + ' of ' + n); await tickMs();
       }
@@ -13601,7 +13699,7 @@ async function startExport() {
     const [w, h] = xDims(s, true), c = document.createElement('canvas');
     c.width = w; c.height = h;
     const x = c.getContext('2d', { alpha: !!s.alpha });
-    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d)); drawFrameObjs(x, f); };
+    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d,f)); drawFrameObjs(x, f); };
     draw(a);
     const bps = { low: 2e6, medium: 5e6, high: 10e6, max: 20e6 }[s.quality] || 1e7;
     const mix=await videoAudioMix(d.fps);

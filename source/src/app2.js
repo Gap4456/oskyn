@@ -64,11 +64,25 @@ function rememberDrawingColour(colour){
   S.style.drawColor=colour;S.style.bcolor=colour;S.style.fb.color=colour;
   for(const id of ['bcolor','fb_color']){const el=document.getElementById(id);if(el)setVal(el,colour);}
 }
-const cameraState=()=>S.doc.camera||{x:.5,y:.5,z:1,show:true};
+const cameraState=()=>C.cameraAt(S.doc,S.frame);
+function writeCamera(patch){
+  const c=S.doc.camera??={x:.5,y:.5,z:1,show:true};
+  if('show' in patch || !S.frame) Object.assign(c,patch);
+  else {
+    const {x,y,z}=cameraState();
+    const keys=c.keys??=[];
+    const key=keys.find(k=>k.f===S.frame);
+    if(key) Object.assign(key,patch);
+    else {
+      keys.push({f:S.frame,x,y,z,...patch});
+      keys.sort((a,b)=>a.f-b.f);
+    }
+  }
+}
 function cameraChange(patch){
   if(S.edit.length)return;
   pushUndo();
-  S.doc.camera={...cameraState(),...patch};
+  writeCamera(patch);
   invalidate();
 }
 function cameraZoom(z){
@@ -119,7 +133,7 @@ function setTool(id) {
       if (id === 'fluid' && was !== 'fluid') { if (S.tab !== 'brush') S.tabBefore = S.tab; }
       else if (id !== 'fluid' && S.tab === 'brush') setTab(S.tabBefore && S.tabBefore !== 'brush' ? S.tabBefore : 'obj');
     } }
-  if(id==='camera'){setTab('doc');if(!S.doc.camera||!S.doc.camera.show)cameraChange({show:true});}
+  if(id==='camera'){S.fsel=null;setTab('doc');if(!S.doc.camera||!S.doc.camera.show)cameraChange({show:true});}
   if (id === 'text') autoTab('text'); else if (id === 'fluid') autoTab('brush');
   skeletonAimClear();SK.menuLock=null;SK.rigidPick=null;SK.binding=false;SK.bindTarget=null;SK.angleEdit=null;SK.angleHover=null;
   SK.placeReady=id==='bone';
@@ -319,7 +333,7 @@ function onMove(e) {
   if (d) {
     if(d.type==='camera'){
       if(!d.started){pushUndo();d.started=true;}
-      S.doc.camera={...d.cam,x:d.cam.x+(p.w.x-d.start.x)/S.doc.w,y:d.cam.y+(p.w.y-d.start.y)/S.doc.h};
+      writeCamera({x:d.cam.x+(p.w.x-d.start.x)/S.doc.w,y:d.cam.y+(p.w.y-d.start.y)/S.doc.h});
       invalidate();return;
     }
     if(d.type==='mirror'){mirrorDrag(p.w,e);return;}
