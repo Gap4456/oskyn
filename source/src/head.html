@@ -287,6 +287,8 @@ small.mut { color: var(--mut); font-size: 11px; margin: 0 2px 0 6px; }
 #toolopts input[type=range] { width: 74px; } #toolopts select { height: 24px; width: 108px; } #toolopts label.chk2 { gap: 4px; }
 #modal.wide { width: min(780px, 100%); }
 .xd { display: grid; grid-template-columns: 178px minmax(0, 1fr); gap: 18px; margin-top: 6px; }
+.xd label:has(input[type=checkbox]), .xd label[for=xCamera] { font-weight: 700; }
+.xd input[type=checkbox] { width: 15px; height: 15px; box-shadow: 0 0 0 1px currentColor; border-radius: 2px; color: inherit; }
 .xlist { display: flex; flex-direction: column; gap: 3px; }
 .xlist button { text-align: left; border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 7px 10px; display: flex; flex-direction: column; gap: 1px; }
 .xlist button b { font-weight: 600; font-size: 13px; } .xlist button em { font-style: normal; font-size: 11px; color: var(--mut); }
