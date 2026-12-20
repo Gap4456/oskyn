@@ -620,6 +620,12 @@ function shapeSnapAnchor(o,start) {
   corners.sort((a,b)=>Math.hypot(a[0]-start.x,a[1]-start.y)-Math.hypot(b[0]-start.x,b[1]-start.y));
   return {x:corners[0][0],y:corners[0][1]};
 }
+// Soft contours already inherit the rig translation via softPoseObject.
+// Only suppress direct translation if that rig is actually being moved.
+function translationTargets(objects){
+  const rigs=new Set(objects.filter(o=>o.skel).map(o=>o.id));
+  return objects.filter(o=>!o.skin||!rigs.has(o.skin.to));
+}
 function moveDrag(w, e) {
   const d = S.drag;
   if (!d.started) {
@@ -627,6 +633,8 @@ function moveDrag(w, e) {
     d.started = true; beginEdit();
     d.orig = S.sel.map((s) => { const o = findEditable(s.lid, s.id); return o ? { o, x: o.t.x, y: o.t.y } : null; }).filter(Boolean);
     const leader=d.orig.find(q=>q.o.id===d.snapId)||d.orig[0];d.snapAnchor=leader&&shapeSnapAnchor(leader.o,d.start);
+    const moving=new Set(translationTargets(d.orig.map(q=>q.o)));
+    d.orig=d.orig.filter(q=>moving.has(q.o));
     for (const q of d.orig) if (q.o.bind||q.o.sbind) C.freeBind.add(q.o.id);
   }
   let dx = w.x - d.start.x, dy = w.y - d.start.y;

@@ -1744,7 +1744,8 @@ function preparePasteCopies(copies,placement){
 function nudge(dx, dy) {
   if (!S.sel.length) return;
   beginEditOnce();
-  for (const { kf, ids } of editableSel()) for (const o of kf.objs) if (ids.includes(o.id)) { o.t.x += dx; o.t.y += dy; }
+  const selected=editableSel().flatMap(({kf,ids})=>kf.objs.filter(o=>ids.includes(o.id)));
+  for(const o of translationTargets(selected)){o.t.x+=dx;o.t.y+=dy;}
   commit();
 }
 
