@@ -392,7 +392,7 @@ function recordDragEditable(layer,frame) {
 }
 function skeletonLiveEntries(entries,live) {
   if(!live?.skel)return entries;
-  return entries.map(e=>({...e,objs:e.objs.map(o=>o.skin?.to===live.id?C.softPoseObject(o,live):o.sbind?.to===live.id?C.skeletonPoseObject(o,C.skeletonBoundPose(o,live)):o)}));
+  return entries.map(e=>({...e,objs:e.objs.map(o=>o.nodePins?C.poseNodePins(o,new Map([[live.id,live]])):o.skin?.to===live.id?C.softPoseObject(o,live):o.sbind?.to===live.id?C.skeletonPoseObject(o,C.skeletonBoundPose(o,live)):o)}));
 }
 function recordEntries(entries,frame) {
   if(!REC.live||!REC.armed||frame!==S.frame)return entries;

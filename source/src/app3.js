@@ -121,7 +121,7 @@ function layerOp(op) {
   } else if (op === 'dup') {
     const c = clone(l); c.id = uid(); c.name = l.name + ' copy';
     const rigIds=new Map();for(const k of c.kfs)for(const o of k.objs)if(o.skel&&!rigIds.has(o.id))rigIds.set(o.id,uid());
-    for(const k of c.kfs)for(const o of k.objs){if(o.skel)o.id=rigIds.get(o.id);if(o.sbind&&rigIds.has(o.sbind.to))o.sbind.to=rigIds.get(o.sbind.to);if(o.skin&&rigIds.has(o.skin.to))o.skin.to=rigIds.get(o.skin.to);}
+    for(const k of c.kfs)for(const o of k.objs){if(o.skel)o.id=rigIds.get(o.id);for(const b of o.nodePins||[])if(rigIds.has(b.to))b.to=rigIds.get(b.to);if(o.sbind&&rigIds.has(o.sbind.to))o.sbind.to=rigIds.get(o.sbind.to);if(o.skin&&rigIds.has(o.skin.to))o.skin.to=rigIds.get(o.skin.to);}
     ls.splice(i + 1, 0, c); S.layerId = c.id;
   } else if (op === 'up') { if (i >= ls.length - 1) { H.stack.pop(); return; } [ls[i], ls[i + 1]] = [ls[i + 1], ls[i]]; }
   else if (op === 'down') { if (i <= 0) { H.stack.pop(); return; } [ls[i], ls[i - 1]] = [ls[i - 1], ls[i]]; }
@@ -1508,6 +1508,7 @@ function ungroupSel() {
     }
   }
   separateSmartCopies(copies);
+  for(const c of copies.values())for(const b of c.nodePins||[])if(copies.has(b.to))b.to=copies.get(b.to).id;
   for(const c of copies.values())if(c.sbind&&copies.has(c.sbind.to))c.sbind.to=copies.get(c.sbind.to).id;
   for(const c of copies.values())if(c.skin&&copies.has(c.skin.to))c.skin.to=copies.get(c.skin.to).id;
   S.sel = newSel; commit();
@@ -1575,6 +1576,7 @@ function duplicateSel() {
     }
   }
   separateSmartCopies(copies);
+  for(const c of copies.values())for(const b of c.nodePins||[])if(copies.has(b.to))b.to=copies.get(b.to).id;
   for(const c of copies.values())if(c.sbind&&copies.has(c.sbind.to))c.sbind.to=copies.get(c.sbind.to).id;
   for(const c of copies.values())if(c.skin&&copies.has(c.skin.to))c.skin.to=copies.get(c.skin.to).id;
   S.sel = newSel; commit();
@@ -1584,10 +1586,10 @@ function deleteSel() {
   pushUndo();
   const removed=new Set(selEval().filter(s=>s.o.skel).map(s=>s.id));
   for(const l of layers()) {
-    const attached=C.evalLayerObjs(l,S.frame).filter(o=>removed.has(o.sbind?.to)||removed.has(o.skin?.to));
+    const attached=C.evalLayerObjs(l,S.frame).filter(o=>removed.has(o.sbind?.to)||removed.has(o.skin?.to)||o.nodePins?.some(b=>removed.has(b.to)));
     if(!attached.length)continue;
     const key=C.ensureEditable(l,S.frame);
-    for(const pose of attached){const o=key.objs.find(o=>o.id===pose.id);if(o){o.t={...pose.t};if(o.skin)skeletonSoftDetachObject(o,pose);delete o.sbind;}}
+    for(const pose of attached){const o=key.objs.find(o=>o.id===pose.id);if(o){if(o.nodePins){o.contours=clone(pose.contours);retainNodePins(o,b=>!removed.has(b.to));}o.t={...pose.t};if(o.skin)skeletonSoftDetachObject(o,pose);delete o.sbind;}}
   }
   for (const { kf, ids } of editableSel()) kf.objs = kf.objs.filter((o) => !ids.includes(o.id));
   S.sel = []; S.nodeSel = null; commit();
@@ -1617,7 +1619,7 @@ function makeObjectTransfer(objects){
   visit(bundle.objects);
   const ids=new Set();walkTransfer(bundle.objects,o=>{if(o.id)ids.add(o.id);});
   // An unselected rig stays behind; its selected follower keeps the visible pose.
-  walkTransfer(bundle.objects,o=>{if(o.sbind&&!ids.has(o.sbind.to))delete o.sbind;if(o.bind&&!ids.has(o.bind.to))delete o.bind;});
+  walkTransfer(bundle.objects,o=>{if(Array.isArray(o.nodePins))retainNodePins(o,b=>ids.has(b.to));if(o.sbind&&!ids.has(o.sbind.to))delete o.sbind;if(o.bind&&!ids.has(o.bind.to))delete o.bind;});
   return bundle;
 }
 function parseObjectTransfer(text){
@@ -1720,6 +1722,17 @@ function pasteClip(inPlace = false) {
 }
 function preparePasteCopies(copies,placement){
   separateSmartCopies(copies);
+  for(const c of copies.values())if(c.nodePins){
+    retainNodePins(c,b=>copies.get(b.to)?.skel);
+    for(const b of c.nodePins||[]){
+      b.to=copies.get(b.to).id;
+      if(placement){
+        const {dx,dy}=b;
+        b.dx=placement[0]*dx+placement[2]*dy;
+        b.dy=placement[1]*dx+placement[3]*dy;
+      }
+    }
+  }
   // Only copied controllers can own the new artwork.
   for(const c of copies.values()){
     if(c.sbind){

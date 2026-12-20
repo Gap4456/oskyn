@@ -892,6 +892,7 @@ function lerpRig(a, b, p) {
 function normRigs(layers) {
   for (const l of layers || []) for (const k of l.kfs || []) for (const o of k.objs || []) {
     if (o.bind && !(o.kind === 'clip' && bindValid(o.bind))) delete o.bind;
+    if(o.nodePins&&(!Array.isArray(o.nodePins)||!o.nodePins.every(b=>b&&typeof b.to==='string'&&typeof b.joint==='string'&&typeof b.mid==='string'&&Number.isFinite(b.dx)&&Number.isFinite(b.dy))))delete o.nodePins;
     if(o.skin&&!softValid(o.skin))delete o.skin;
     if(o.sbind && !(typeof o.sbind.to==='string' && typeof o.sbind.joint==='string' && [o.sbind.lx,o.sbind.ly,o.sbind.lr].every(Number.isFinite)))delete o.sbind;
     if(o.arc&&!(o.kind==='path'&&['rx','ry','start','mouth'].every(k=>Number.isFinite(o.arc[k]))&&o.arc.rx>0&&o.arc.ry>0&&o.arc.mouth>=0&&o.arc.mouth<=359*Math.PI/180))delete o.arc;
@@ -1248,13 +1249,30 @@ const p=bezPt(a,b,t),q=map(...p),u=1-t,dx=3*(u*u*a.ox+2*u*t*(b.x+b.ix-a.x-a.ox)+
   return finish(contours);
 }
 
+// Resolve only linked anchors, leaving local Bezier handles and stroke width intact.
+function poseNodePins(o,rigs){
+  if(!Array.isArray(o.nodePins)||!o.nodePins.length||o.kind!=='path')return o;
+  const inv=minv(matOf(o.t)),links=new Map();
+  for(const pin of o.nodePins){
+    const rig=rigs.get(pin.to),joint=rig?.skel?.nodes.find(n=>n.id===pin.joint);
+    if(!joint)continue;
+    const [x,y]=mapply(matOf(rig.t),joint.x,joint.y);
+    links.set(pin.mid,mapply(inv,x+pin.dx,y+pin.dy));
+  }
+  if(!links.size)return o;
+  return {...o,contours:o.contours.map(c=>({...c,nodes:c.nodes.map(n=>{
+    const xy=links.get(n.mid);
+    return xy?{...n,x:xy[0],y:xy[1]}:n;
+  })}))};
+}
 function resolveSkeletonBinds(objs,layer,t) {
-  if(!objs.some(o=>o.sbind||o.skin))return objs;
+  if(!objs.some(o=>o.sbind||o.skin||o.nodePins))return objs;
   const scope=skeletonScopes.get(layer)||[layer],rigs=new Map();
   // Hidden original Take layers must not override their visible replacement.
   for(const l of scope.filter(l=>l.visible===false).concat(scope.filter(l=>l.visible!==false)))
     for(const o of evalLayerRaw(l,t))if(o.skel)rigs.set(o.id,o);
   return objs.map(o=>{
+    if(o.nodePins)return poseNodePins(o,rigs);
     if(o.skin){const rig=rigs.get(o.skin.to);return rig?softPoseObject(o,rig):o;}
     if(!o.sbind||freeBind.has(o.id))return o;
     const r=rigs.get(o.sbind.to);if(!r)return o;
@@ -3575,7 +3593,7 @@ root.FCCore = {
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,
   skeletonGraph, skeletonPath, skeletonPinTargets, skeletonPinsValid, skeletonPosePinned,
   skeletonUnwrap, skeletonJointLimit, skeletonLimitDirection, skeletonApplyLimits,
-  softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
+  poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
   rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
   as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
