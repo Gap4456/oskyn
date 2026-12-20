@@ -2691,7 +2691,7 @@ const XFMT = [{ id: 'html', n: 'HTML5 player', d: '.html or .zip' }, { id: 'gif'
 const xDefaults = () => ({
   fmt: 'html', name: '',
   html: { loop: true, hidden: false, center: 'both', resp: 'none', fill: 'fit', controls: true, sound: true, bg: 'stage', pack: 'single' },
-  gif: { scale: 100, all: true, from: 1, to: 0, fps: 0, colors: 256, dither: 'diffusion', ditherAmt: 100, transp: false, matte: '#ffffff', loop: 'forever', loopN: 3 },
+  gif: { scale: 100, all: true, from: 1, to: 0, fps: 0, colors: 256, palette: 'global', dither: 'none', ditherAmt: 100, transp: false, matte: '#ffffff', loop: 'forever', loopN: 3 },
   img: { type: 'png', scale: 100, quality: 90, transp: false },
   sheet: { scale: 100, all: true, from: 1, to: 0, columns: 0, transp: true },
   seq: { type: 'png', scale: 100, quality: 90, transp: false, all: true, from: 1, to: 0, pad: 4 },
@@ -2731,6 +2731,7 @@ function xBodyHTML(f) {
   if (f === 'gif') return fSize() + fRange('gif')
     + fRow('Frame rate', fNum('gif.fps', 0, 50, 64) + ' fps <span class="hint" style="margin:0">(0 = ' + S.doc.fps + ')</span>')
     + fRow('Colours', fSel('gif.colors', [['256', '256'], ['128', '128'], ['64', '64'], ['32', '32'], ['16', '16'], ['8', '8'], ['4', '4'], ['2', '2']]))
+    + fRow('Palette', fSel('gif.palette', [['global', 'Global (for Discord)'], ['frame', 'Per Frame']]))
     + fRow('Dither', fSel('gif.dither', [['none', 'None'], ['diffusion', 'Diffusion'], ['pattern', 'Pattern']]) + ' ' + fNum('gif.ditherAmt', 0, 100, 60) + ' %', '')
     + fChk('gif.transp', 'Transparency') + fRow('Matte', '<input type="color" data-s="gif.matte" aria-label="Matte colour"> <span class="hint" style="margin:0">edge colour blended into semi-transparent pixels</span>', 'gif.transp')
     + fRow('Looping', fSel('gif.loop', [['forever', 'Forever'], ['once', 'Play once'], ['count', 'Repeat…']]) + ' ' + fNum('gif.loopN', 2, 99, 56) + ' times', '')
@@ -3024,12 +3025,20 @@ async function startExport() {
     if (fmt === 'gif') {
       const [w, h] = xDims(s), fps = s.fps > 0 ? s.fps : d.fps, delay = Math.max(2, Math.round(100 / fps));
       const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s.matte || '#ffffff') || [0, 'ff', 'ff', 'ff'];
-      const gw = C.gifWriter(w, h, { loop: s.loop === 'forever' ? 0 : s.loop === 'once' ? -1 : (s.loopN > 1 ? s.loopN - 1 : -1), colors: s.colors, dither: s.dither, ditherAmt: s.ditherAmt / 100, transparent: s.transp, matte: [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] });
-      for (let f = a; f <= b; f++) {
-        if (cancelled) return;
-        const c = renderFrameCanvas(f, s.scale / 100, { useCamera, transparent: s.transp });
-        gw.addFrame(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, delay);
-        prog(f - a + 1, n, 'Encoding frame ' + (f - a + 1) + ' of ' + n); await tickMs();
+      const global = s.palette === 'global';
+      const gw = C.gifWriter(w, h, { global, loop: s.loop === 'forever' ? 0 : s.loop === 'once' ? -1 : (s.loopN > 1 ? s.loopN - 1 : -1), colors: s.colors, dither: s.dither, ditherAmt: s.ditherAmt / 100, transparent: s.transp, matte: [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] });
+      const passes=global?2:1;
+      for(let pass=0;pass<passes;pass++){
+        const collecting=global && pass===0;
+        for(let f=a;f<=b;f++){
+          if(cancelled)return;
+          const c=renderFrameCanvas(f,s.scale/100,{useCamera,transparent:s.transp});
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          if(collecting)gw.observeFrame(data);
+          else gw.addFrame(data,delay);
+          prog(pass*n+f-a+1,passes*n,(collecting?'Building palette · ':'Encoding frame ')+(f-a+1)+' of '+n);
+          await tickMs();
+        }
       }
       const blob = new Blob([gw.finish()], { type: 'image/gif' });
       return await finish(name + '.gif', blob);

@@ -2457,12 +2457,15 @@ function frameSVG(doc, t) {
 
 /* ---------- GIF encoder ---------- */
 function quantize(rgba, n, maxC) {
-  maxC = Math.max(2, Math.min(256, maxC | 0 || 256));
+  maxC = Math.max(1, Math.min(256, maxC | 0 || 256));
   const hist = new Map();
   for (let i = 0; i < n; i++) {
     const k = (rgba[i * 4] << 16) | (rgba[i * 4 + 1] << 8) | rgba[i * 4 + 2];
     hist.set(k, (hist.get(k) || 0) + 1);
   }
+  return paletteFromHistogram(hist,n,maxC,rgba);
+}
+function paletteFromHistogram(hist,n,maxC,rgba) {
   const keys = Array.from(hist.keys());
   const palette = new Uint8Array(256 * 3);
   const lut = new Map();
@@ -2528,6 +2531,7 @@ function quantize(rgba, n, maxC) {
       }
     }
   }
+  if (!rgba) return {palette,count};
   const idx = new Uint8Array(n);
   for (let i = 0; i < n; i++) idx[i] = lut.get((rgba[i * 4] << 16) | (rgba[i * 4 + 1] << 8) | rgba[i * 4 + 2]);
   return { palette, idx, count };
@@ -2610,29 +2614,83 @@ function gifWriter(w, h, o) {
   const bytes = [];
   const push = (...a) => { for (const v of a) bytes.push(v); };
   const w16 = (v) => push(v & 255, (v >> 8) & 255);
-  push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61); w16(w); w16(h); push(0x00, 0, 0);
-  if (loop >= 0) { push(0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 3, 1); w16(loop); push(0); }
-  return {
-    addFrame(rgbaData, delayCs) {
-      const n = w * h;
-      let src = rgbaData, skip = null;
-      if (tr) {
-        src = new Uint8ClampedArray(rgbaData); skip = new Uint8Array(n);
-        for (let i = 0; i < n; i++) {
-          const a = src[i * 4 + 3];
-          if (a < 128) { skip[i] = 1; src[i * 4] = matte[0]; src[i * 4 + 1] = matte[1]; src[i * 4 + 2] = matte[2]; }
-          else if (a < 255) for (let c = 0; c < 3; c++) src[i * 4 + c] = Math.round((src[i * 4 + c] * a + matte[c] * (255 - a)) / 255);
-        }
+  const limit=maxC-Number(tr), n=w*h;
+  function prepare(rgbaData) {
+    let src = rgbaData, skip = null;
+    if (tr) {
+      src = new Uint8ClampedArray(rgbaData); skip = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = src[i * 4 + 3];
+        if (a < 128) { skip[i] = 1; src[i * 4] = matte[0]; src[i * 4 + 1] = matte[1]; src[i * 4 + 2] = matte[2]; }
+        else if (a < 255) for (let c = 0; c < 3; c++) src[i * 4 + c] = Math.round((src[i * 4 + c] * a + matte[c] * (255 - a)) / 255);
       }
-      const q = quantize(src, n, tr ? maxC - 1 : maxC);
+    }
+    return {src,skip};
+  }
+  // The analysis pass keeps at most 32768 RGB bins, independent of frame count.
+  const bins=new Map(), exact=new Map();
+  let samples=0, shared=null;
+  function observeFrame(data) {
+    const {src,skip}=prepare(data);
+    for(let i=0;i<n;i++){
+      if(skip?.[i])continue;
+      const r=src[i*4],g=src[i*4+1],b=src[i*4+2],rgb=(r<<16)|(g<<8)|b;
+      if(exact.size<=limit)exact.set(rgb,(exact.get(rgb)||0)+1);
+      const key=rgb&0xf8f8f8;
+      let bin=bins.get(key);
+      if(!bin){bin={r:0,g:0,b:0,c:0};bins.set(key,bin);}
+      bin.r+=r;bin.g+=g;bin.b+=b;bin.c++;samples++;
+    }
+  }
+  const cache=new Int16Array(65536).fill(-1), tags=new Int32Array(65536);
+  function mapShared(src){
+    const {palette,count}=shared,idx=new Uint8Array(n);
+    for(let j=0;j<n;j++){
+      const r=src[j*4],g=src[j*4+1],b=src[j*4+2],rgb=(r<<16)|(g<<8)|b;
+      const key=(Math.imul(rgb,2654435761)>>>16);
+      if(cache[key]<0||tags[key]!==rgb){
+        let best=0,min=Infinity;
+        for(let i=0;i<count;i++){
+          const dr=palette[3*i]-r,dg=palette[3*i+1]-g,db=palette[3*i+2]-b;
+          const dist=3*dr*dr+4*dg*dg+2*db*db;
+          if(dist<min){best=i;min=dist;if(!min)break;}
+        }
+        tags[key]=rgb;cache[key]=best;
+      }
+      idx[j]=cache[key];
+    }
+    return {palette,count,idx};
+  }
+  function header(){
+    let bits=1;
+    if(o.global){
+      const hist=exact.size<=limit?exact:new Map();
+      if(hist!==exact)for(const {r,g,b,c} of bins.values())
+        hist.set((Math.round(r/c)<<16)|(Math.round(g/c)<<8)|Math.round(b/c),c);
+      if(!samples)hist.set(0,1);
+      shared=paletteFromHistogram(hist,samples,limit);
+      while((1<<bits)<shared.count+Number(tr))bits++;
+      bins.clear();exact.clear();
+    }
+    push(0x47,0x49,0x46,0x38,0x39,0x61);w16(w);w16(h);
+    push(shared?0xf0|(bits-1):0,shared&&tr?shared.count:0,0);
+    if(shared)push(...shared.palette.subarray(0,3*(1<<bits)));
+  if (loop >= 0) { push(0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 3, 1); w16(loop); push(0); }
+  }
+  return {
+    observeFrame,
+    addFrame(rgbaData, delayCs) {
+      if(!bytes.length)header();
+      const {src,skip}=prepare(rgbaData);
+      const q = shared ? mapShared(src) : quantize(src,n,limit);
       const idx = dith === 'none' || q.count <= 1 ? q.idx : remapDither(src, w, h, q, dith, amt, skip);
       let ti = -1;
       if (tr) { ti = q.count; for (let i = 0; i < n; i++) if (skip[i]) idx[i] = ti; }
       const total = q.count + (tr ? 1 : 0);
       let bits = 1; while ((1 << bits) < total) bits++;
       push(0x21, 0xf9, 4, tr ? 0x09 : 0x04, delayCs & 255, (delayCs >> 8) & 255, tr ? ti : 0, 0);
-      push(0x2c); w16(0); w16(0); w16(w); w16(h); push(0x80 | (bits - 1));
-      for (let i = 0; i < (1 << bits) * 3; i++) bytes.push(i < q.count * 3 ? q.palette[i] : 0);
+      push(0x2c); w16(0); w16(0); w16(w); w16(h); push(shared ? 0 : 0x80 | (bits - 1));
+      if(!shared)for (let i = 0; i < (1 << bits) * 3; i++) bytes.push(i < q.count * 3 ? q.palette[i] : 0);
       const minCode = Math.max(2, bits);
       push(minCode);
       const data = lzw(idx, minCode);
