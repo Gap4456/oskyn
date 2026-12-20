@@ -46,6 +46,74 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return [hat.t.x+5-bird.t.x-n.x,hat.t.y+10-bird.t.y-n.y];
  })),[[0,0],[0,0]]);
  await p.evaluate(()=>T.undo());assert.deepEqual(await keys(),previous);
+ // A separately drawn wing precedes a pasted bird in the middle pose.
+ await p.evaluate(()=>{
+   const {C,S}=T,l=T.curLayer(),[a,b,c]=l.kfs;
+   const hat=a.objs[1];
+   for(const k of [b,c])k.objs=k.objs.filter(o=>o.id!==hat.id);
+   for(const k of l.kfs)k.objs[0].contours[0].nodes.forEach((n,i)=>n.mid='bird'+i);
+   b.objs[0].id='pasted';
+   b.objs[0].contours[0].nodes.unshift({x:0,y:0,ix:0,iy:0,ox:0,oy:0,mid:'new'});
+   b.objs.unshift(C.mkPath([C.rectContour(12,10,0)],{fill:'#111111'},{x:40,y:40}));
+   S.sel=[{lid:l.id,id:hat.id}];T.refreshAll();
+ });
+ await attach();await p.click('#mFoot .primary');
+ assert.deepEqual(await p.evaluate(()=>T.curLayer().kfs.map(k=>{
+   const hat=k.objs.at(-1);return [k.objs.length,hat.t.x,hat.t.y];
+ })),[[2,190,130],[3,290,140],[2,390,140]]);
+ await p.evaluate(()=>{
+   T.undo();
+   const l=T.curLayer(),[a,b]=l.kfs;
+   b.objs[1].contours[0].nodes.shift();
+   b.objs[0].contours[0].nodes.pop();
+   for(const k of l.kfs)for(const o of k.objs)for(const n of o.contours[0].nodes)delete n.mid;
+   T.S.sel=[{lid:l.id,id:a.objs[1].id}];T.refreshAll();
+ });
+ await attach();await p.click('#mFoot .primary');
+ assert.deepEqual(await p.evaluate(()=>T.curLayer().kfs.map(k=>k.objs.at(-1).t.x)),[190,290,390]);
+ await p.evaluate(()=>{
+   T.undo();
+   const l=T.curLayer(),[a,b]=l.kfs;
+   const ns=b.objs[1].contours[0].nodes;
+   ns.reverse();
+   ns.splice(1,0,{...ns[0],x:(ns[0].x+ns[1].x)/2,y:(ns[0].y+ns[1].y)/2});
+   T.S.sel=[{lid:l.id,id:a.objs[1].id}];T.refreshAll();
+ });
+ await attach();
+ assert.equal(await p.isChecked('#attachSmart'),true);
+ await p.uncheck('#attachSmart');
+ assert.match(await p.innerText('#attachCount'),/Skipped frames 6/);
+ await p.check('#attachSmart');
+ await p.click('#mFoot .primary');
+ assert.deepEqual(await p.evaluate(()=>T.curLayer().kfs[1].objs.at(-1).t).then(t=>[t.x,t.y]),[290,140]);
+ await p.evaluate(()=>{
+   T.undo();
+   const l=T.curLayer(),[a,b]=l.kfs;
+   const twin=T.C.clone(b.objs[1]);twin.id='twin';b.objs.push(twin);
+   T.S.sel=[{lid:l.id,id:a.objs[1].id}];T.refreshAll();
+ });
+ await attach();
+ assert.match(await p.innerText('#attachCount'),/Skipped frames 6/);
+ await p.click('#mFoot .primary');
+ assert.equal(await p.evaluate(()=>T.curLayer().kfs[1].objs.length),3);
+ await p.evaluate(()=>{
+   T.undo();
+   const l=T.curLayer(),[a,b]=l.kfs;
+   T.S.doc.frames=337;T.S.fsel=null;
+   l.kfs=[a,...Array.from({length:336},(_,i)=>{
+     const bird=T.C.clone(b.objs[1]);bird.id='pose'+i;bird.t.x=201+i;
+     return T.C.mkKf(i+1,[T.C.clone(b.objs[0]),bird]);
+   })];
+   T.S.sel=[{lid:l.id,id:a.objs[1].id}];T.refreshAll();
+ });
+ await p.click('#attachPoint');
+ const elapsed=await p.evaluate(([x,y])=>{
+   const stage=document.querySelector('#stage'),r=stage.getBoundingClientRect(),start=performance.now();
+   stage.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+x,clientY:r.top+y,bubbles:true}));
+   return performance.now()-start;
+ },node);
+ console.log('337 key dialog incl. tracking (ms)',elapsed);
+ assert.match(await p.innerText('#attachCount'),/^337 keys/);
  assert.deepEqual(errors,[]);console.log('PASS attachment, pose correction, range paste, selection and undo');
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
