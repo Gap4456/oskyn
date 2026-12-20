@@ -295,7 +295,7 @@ small.mut { color: var(--mut); font-size: 11px; margin: 0 2px 0 6px; }
 .xr { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; margin: 7px 0; font-size: 12.5px; }
 .xr > span { color: var(--mut); } .xc { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-width: 0; }
 .xc select { width: auto; flex: 0 1 230px; min-width: 120px; }
-.xr.off { opacity: .45; } .xc select, .xc input[type=text] { min-width: 0; } .xr:first-child .xc input { width: 100%; }
+.xr.off { opacity: .45; } .xc select, .xc input[type=text] { min-width: 0; } .xr:first-child .xc input[type=text] { width: 100%; }
 @media (max-width: 640px) { .xd { grid-template-columns: 1fr; } .xlist { flex-direction: row; flex-wrap: wrap; } .xr { grid-template-columns: 90px minmax(0, 1fr); } }
 .bez { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; } .bez label { display: flex; flex-direction: column; font-size: 10.5px; color: var(--mut); gap: 2px; } .bez input { width: 100%; min-width: 0; padding: 0 4px; }
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
@@ -13553,7 +13553,7 @@ function openExport(fmt) {
     $$('[data-xf]', body).forEach((b) => { const on = b.dataset.xf === XS.fmt; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     $('#xFields').innerHTML = xBodyHTML(XS.fmt);
     if(S.doc.camera && XS.fmt!=='sheet'){
-      $('#xFields').insertAdjacentHTML('afterbegin','<label class="row"><input type="checkbox" id="xCamera"> Use camera</label>');
+      $('#xFields').insertAdjacentHTML('afterbegin',fRow('<label for="xCamera">Use camera</label>', '<input type="checkbox" id="xCamera">'));
       $('#xCamera').checked=cameraChecked;
       $('#xCamera').onchange=e=>{cameraChecked=e.target.checked;};
     }

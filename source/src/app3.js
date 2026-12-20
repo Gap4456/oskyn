@@ -2879,7 +2879,7 @@ function openExport(fmt) {
     $$('[data-xf]', body).forEach((b) => { const on = b.dataset.xf === XS.fmt; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     $('#xFields').innerHTML = xBodyHTML(XS.fmt);
     if(S.doc.camera && XS.fmt!=='sheet'){
-      $('#xFields').insertAdjacentHTML('afterbegin','<label class="row"><input type="checkbox" id="xCamera"> Use camera</label>');
+      $('#xFields').insertAdjacentHTML('afterbegin',fRow('<label for="xCamera">Use camera</label>', '<input type="checkbox" id="xCamera">'));
       $('#xCamera').checked=cameraChecked;
       $('#xCamera').onchange=e=>{cameraChecked=e.target.checked;};
     }
