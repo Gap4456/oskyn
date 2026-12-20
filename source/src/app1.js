@@ -578,7 +578,7 @@ let dirty = false;
 function invalidate() {
   if (dirty) return;
   dirty = true;
-  requestAnimationFrame(() => { dirty=false;C.beginRenderEval();try{renderStage();cameraGuide();spritePivot.render();drawTimeline();renderProjectButtons();}finally{C.endRenderEval();} });
+  requestAnimationFrame(() => { dirty=false;C.beginRenderEval();try{renderStage();cameraGuide();attachment.draw();spritePivot.render();drawTimeline();renderProjectButtons();}finally{C.endRenderEval();} });
 }
 let saveTimer = 0;
 /* keep attached symbols in step with their bones; one the user just moved is re-attached from its new spot */

@@ -660,6 +660,9 @@ tlC.addEventListener('pointerdown', (e) => {
     e.preventDefault();return;
   }
   const c = cellAt(e, tlC), ls = layers().slice().reverse(), l = ls[c.row];
+  if ((e.ctrlKey||e.metaKey) && l && e.button===0) {
+    e.preventDefault();selectFrameArt(l,c.f);return;
+  }
   if (e.shiftKey && l) {
     const from = S.fsel && S.fsel.lid === l.id && !S.fsel.all ? S.fsel.anchor : S.frame;
     S.fsel = { lid: l.id, a: Math.min(from, c.f), b: Math.max(from, c.f), anchor: from, all: false };
@@ -761,6 +764,7 @@ tlC.addEventListener('contextmenu', (e) => {
   showMenu(null, [
     { label: 'Copy Frames', fn: () => l && copySelectedFrames(l, c.f), disabled: !l || l.locked },
     { label: 'Cut Selected Frames', fn: () => l && cutSelectedFrames(l, c.f), disabled: !l || l.locked },
+    { label: 'Paste Across Keyframes', fn: pasteAcrossKeys, disabled: !l || !S.clipboard.length || !fselInfo()?.layers.includes(l) },
     { label: 'Paste Frames', fn: () => l && pasteSelectedFrames(l, c.f), disabled: !l || l.locked || !copiedFrames },
     { label: 'Clear Selected Frames', fn: () => l && clearSelectedFrames(l, c.f), disabled: !l || l.locked },
     '-',
@@ -1711,6 +1715,10 @@ function pasteClip(inPlace = false) {
   const sel = [];
   const copies=new Map();
   for (const o of S.clipboard) { const c = clone(o); c.id = uid(); if(inPlace)C.setObjMatrix(c,mmul(placement,matOf(c.t)));else {c.t.x += 10 * pasteN; c.t.y += 10 * pasteN;} copies.set(o.id,c);kf.objs.push(c); sel.push({ lid: l.id, id: c.id }); }
+  preparePasteCopies(copies,placement);
+  S.sel = sel; commit();
+}
+function preparePasteCopies(copies,placement){
   separateSmartCopies(copies);
   // Only copied controllers can own the new artwork.
   for(const c of copies.values()){
@@ -1732,7 +1740,6 @@ function pasteClip(inPlace = false) {
       }else delete c.skin;
     }
   }
-  S.sel = sel; commit();
 }
 function nudge(dx, dy) {
   if (!S.sel.length) return;
@@ -3831,6 +3838,7 @@ window.addEventListener('keydown', (e) => {
     if (lk === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (lk === 'y') { e.preventDefault(); redo(); }
     // Allow the browser to deliver native copy/cut/paste events and image data.
+    else if (lk === 'v' && e.shiftKey && !e.altKey) { e.preventDefault(); pasteAcrossKeys(); }
     else if (lk === 'v' && e.altKey) { e.preventDefault(); pasteClip(true); }
     else if (lk === 'c' || lk === 'x' || lk === 'v') { return; }
     else if (lk === 'd') { e.preventDefault(); duplicateSel(); }
