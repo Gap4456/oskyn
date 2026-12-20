@@ -2488,7 +2488,7 @@ function skeletonBadgeSchedule(animated) {
 }
 function skeletonDrawPin(ctx,p,alpha=1) {
   ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.beginPath();
-  ctx.moveTo(p[0]-4,p[1]-5);ctx.lineTo(p[0]+5,p[1]-2);ctx.lineTo(p[0]+1,p[1]);ctx.lineTo(p[0],p[1]+6);ctx.lineTo(p[0]-1,p[1]-1);ctx.closePath();ctx.fillStyle=CSSV.accent;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.3;ctx.stroke();ctx.restore();
+  ctx.moveTo(p[0]-4,p[1]-5);ctx.lineTo(p[0]+5,p[1]-2);ctx.lineTo(p[0]+1,p[1]);ctx.lineTo(p[0],p[1]+6);ctx.lineTo(p[0]-1,p[1]-1);ctx.closePath();ctx.fillStyle=jointColors.pin;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.3;ctx.stroke();ctx.restore();
 }
 
 /* Pick a drawing from the chosen node; attaching never moves the artwork. */
@@ -2613,13 +2613,27 @@ function skeletonBindPick(p) {
   SK.hover={lid:r.lid,id:r.id,joint:ref.joint};SK.dismissed=null;
   commit();toast(detach?'Drawing detached; its position is unchanged.':'Drawing attached to this joint; its position is unchanged.');
 }
+const jointColors={pin:'#fa5158',soft:'#399dff',attach:'#ffaf29',rigid:'#39c689',angle:'#c589ff'};
 function skeletonBindings() {
-  const attached=new Set();
-  for(const l of layers())for(const o of C.evalLayerObjs(l,S.frame)){if(o.sbind?.node===true)attached.add(o.sbind.to+':'+o.sbind.joint);if(o.skin)for(const b of o.skin.bones){attached.add(o.skin.to+':'+b.id);attached.add(o.skin.to+':'+b.parent);}}
-  return attached;
+  const classic=new Set(),soft=new Set();
+  for(const l of layers())for(const o of C.evalLayerObjs(l,S.frame)){
+    if(o.sbind?.node===true)classic.add(o.sbind.to+':'+o.sbind.joint);
+    if(o.skin)for(const b of o.skin.bones){
+      soft.add(o.skin.to+':'+b.id);soft.add(o.skin.to+':'+b.parent);
+    }
+  }
+  return {classic,soft};
+}
+function skeletonDrawSoftBadge(ctx,[x,y],alpha){
+  ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.translate(x,y);
+  ctx.beginPath();ctx.moveTo(-6,2);ctx.bezierCurveTo(-6,-8,6,-8,6,2);
+  ctx.bezierCurveTo(6,7,2,3,0,5);ctx.bezierCurveTo(-3,6,-6,5,-6,2);
+  ctx.closePath();ctx.strokeStyle='#fff';ctx.lineWidth=3.5;ctx.stroke();
+  ctx.fillStyle=jointColors.soft;ctx.fill();ctx.strokeStyle='#15182d';ctx.lineWidth=1.3;ctx.stroke();
+  ctx.beginPath();ctx.arc(-2,-1,1.3,0,2*Math.PI);ctx.fillStyle='#fff';ctx.fill();ctx.restore();
 }
 function skeletonDrawAttach(ctx,p,alpha=1) {
-  ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(p[0],p[1]-6);ctx.lineTo(p[0]+6,p[1]);ctx.lineTo(p[0],p[1]+6);ctx.lineTo(p[0]-6,p[1]);ctx.closePath();ctx.fillStyle=CSSV.accent;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.2;ctx.stroke();ctx.beginPath();ctx.moveTo(p[0]-2,p[1]-2);ctx.lineTo(p[0]+3,p[1]-2);ctx.lineTo(p[0]+3,p[1]+3);ctx.stroke();ctx.restore();
+  ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(p[0],p[1]-6);ctx.lineTo(p[0]+6,p[1]);ctx.lineTo(p[0],p[1]+6);ctx.lineTo(p[0]-6,p[1]);ctx.closePath();ctx.fillStyle=jointColors.attach;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.2;ctx.stroke();ctx.beginPath();ctx.moveTo(p[0]-2,p[1]-2);ctx.lineTo(p[0]+3,p[1]-2);ctx.lineTo(p[0]+3,p[1]+3);ctx.stroke();ctx.restore();
 }
 function skeletonBindDraw(ctx) {
   if(!SK.binding)return;
@@ -2666,7 +2680,7 @@ function skeletonRigidRefresh(g) {
   for(const group of C.skeletonRigidGroups(g))group.points=group.points.map(p=>{const n=byId.get(p.id);return {id:n.id,x:n.x,y:n.y};});
 }
 function skeletonDrawRigidBadge(ctx,p,alpha=1) {
-  ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3-Math.PI/6,x=p[0]+Math.cos(a)*6,y=p[1]+Math.sin(a)*6;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}ctx.closePath();ctx.fillStyle=CSSV.accent;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.3;ctx.stroke();ctx.beginPath();ctx.arc(p[0],p[1],2,0,Math.PI*2);ctx.fillStyle=CSSV.panel;ctx.fill();ctx.stroke();ctx.restore();
+  ctx.save();ctx.globalAlpha*=alpha;ctx.setLineDash([]);ctx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3-Math.PI/6,x=p[0]+Math.cos(a)*6,y=p[1]+Math.sin(a)*6;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}ctx.closePath();ctx.fillStyle=jointColors.rigid;ctx.fill();ctx.strokeStyle=CSSV.panel;ctx.lineWidth=3.5;ctx.stroke();ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.3;ctx.stroke();ctx.beginPath();ctx.arc(p[0],p[1],2,0,Math.PI*2);ctx.fillStyle=CSSV.panel;ctx.fill();ctx.stroke();ctx.restore();
 }
 function skeletonDrawRigid(ctx,r) {
   const pick=SK.rigidPick?.id===r.id?SK.rigidPick:null,g=r.o.skel,byId=new Map(g.nodes.map(n=>[n.id,n]));
@@ -2744,7 +2758,7 @@ function skeletonMenuSync() {
   $('#boneSoft').setAttribute('aria-expanded',String(softOpen));
   $('#bonePose').setAttribute('aria-pressed',String(poseOpen));
   $('#boneSoftBind').setAttribute('aria-pressed',String(attachedSoft.length>0));
-  $('#boneAttach').setAttribute('aria-pressed',String(skeletonBindings().has(r.id+':'+r.joint)));
+  $('#boneAttach').setAttribute('aria-pressed',String(skeletonBindings().classic.has(r.id+':'+r.joint)));
   $('#boneSoftBind').hidden=choosing||!softOpen||!editing;
   const orderedFigures=softOpen?skeletonSoftFigures(r).filter(q=>!getLayer(q.lid).locked&&q.o.skin.regions&&q.o.skin.base.length===1&&q.o.skin.base[0].closed&&C.softGroups(q.o.skin).length>1&&C.softJointGroup(q.o.skin,r.joint)):[];
   for(const id of ['boneSoftUp','boneSoftDown']){const b=$('#'+id);b.hidden=choosing||!softOpen;b.dataset.available=String(orderedFigures.length>0);b.title=(id==='boneSoftUp'?'Bring this body part forward':'Send this body part backward')+(orderedFigures.length?' — saved on this keyframe':' — needs a branched soft body with one outer contour');}
@@ -2980,15 +2994,16 @@ function skeletonDraw(ctx) {
     for(const n of g.nodes){
       const p=skeletonScreen(r,n);ctx.beginPath();ctx.arc(p[0],p[1],10,0,Math.PI*2);stroke();
       const limit=C.skeletonJointLimit(g,n.id);
-      const badges=[...(n.pin?['pin']:[]),...(limit?['angle']:[]),...(attached.has(r.id+':'+n.id)?['attach']:[]),...(rigidNodes.has(n.id)?['rigid']:[])],phase=(performance.now()-SK.badgeEpoch)%Math.max(2000,badges.length*2000),local=phase%2000,alpha=badges.length>1?Math.min(1,local/200,(2000-local)/200):1,which=badges[Math.floor(phase/2000)];
+      const badges=[...(n.pin?['pin']:[]),...(limit?['angle']:[]),...(attached.classic.has(r.id+':'+n.id)?['attach']:[]),...(attached.soft.has(r.id+':'+n.id)?['soft']:[]),...(rigidNodes.has(n.id)?['rigid']:[])],phase=(performance.now()-SK.badgeEpoch)%Math.max(2000,badges.length*2000),local=phase%2000,alpha=badges.length>1?Math.min(1,local/200,(2000-local)/200):1,which=badges[Math.floor(phase/2000)];
       if(badges.length>1)animatedBadges=true;
+      if(which==='soft')skeletonDrawSoftBadge(ctx,p,alpha);
       if(which==='pin')skeletonDrawPin(ctx,p,alpha);
       if(which==='attach')skeletonDrawAttach(ctx,p,alpha);
       if(which==='rigid')skeletonDrawRigidBadge(ctx,p,alpha);
       if(which==='angle'){
         ctx.save();ctx.globalAlpha*=alpha;
         const target=skeletonScreen(r,g.nodes.find(q=>q.id===limit.bone)),a=Math.atan2(target[1]-p[1],target[0]-p[0]);
-        ctx.save();ctx.setLineDash([]);ctx.beginPath();ctx.arc(p[0],p[1],5.5,a+.7,a+Math.PI*2-.7);ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=CSSV.accent;ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+Math.cos(a)*6,p[1]+Math.sin(a)*6);ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.5;ctx.stroke();ctx.restore();ctx.restore();
+        ctx.save();ctx.setLineDash([]);ctx.beginPath();ctx.arc(p[0],p[1],5.5,a+.7,a+Math.PI*2-.7);ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=jointColors.angle;ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+Math.cos(a)*6,p[1]+Math.sin(a)*6);ctx.strokeStyle=CSSV.fg;ctx.lineWidth=1.5;ctx.stroke();ctx.restore();ctx.restore();
       }
     }
   }
@@ -2996,6 +3011,9 @@ function skeletonDraw(ctx) {
   ctx.restore();skeletonAngleDraw(ctx);skeletonMenuSync();skeletonBadgeSchedule(animatedBadges);
 }
 function skeletonBindUI() {
+  for(const [id,color] of [['bonePin','pin'],['boneSoft','soft'],['boneSoftBind','soft'],['boneAttach','attach'],['boneRigid','rigid']])
+    $('#'+id).style.setProperty('--joint-color',jointColors[color]);
+
   window.addEventListener('keydown',e=>{if(!['Control','Meta','Shift'].includes(e.key)||e.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;skeletonHudModifiers(e.ctrlKey||e.metaKey,e.shiftKey);});
   window.addEventListener('keyup',e=>{if(['Control','Meta','Shift'].includes(e.key))skeletonHudModifiers(e.ctrlKey||e.metaKey,e.shiftKey);});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)skeletonBadgeSchedule(false);else invalidate();});

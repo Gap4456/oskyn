@@ -1,9 +1,33 @@
 const fs=require('fs'),assert=require('assert/strict'),{chromium}=require('playwright');
 (async()=>{
- let h=fs.readFileSync(require('path').join(__dirname,'../dist/oskyn.html'),'utf8'),i=h.lastIndexOf('})();\n</script>');h=h.slice(0,i)+'window.T={C,S,SK,H,loadDoc,setTool,setFrame,refreshAll,w2s,skeletonMenuSync,skeletonSoftAdaptiveToggle,skeletonAngleMenuSync,skeletonTogglePin,skeletonZoneView,undo,redo,renderFrameCanvas,buildPlayer};'+h.slice(i);
+ let h=fs.readFileSync(require('path').join(__dirname,'../dist/oskyn.html'),'utf8'),i=h.lastIndexOf('})();\n</script>');h=h.slice(0,i)+'window.T={skeletonBindStart,skeletonBindPick,skeletonSoftBindStart,skeletonBindings,C,S,SK,H,loadDoc,setTool,setFrame,refreshAll,w2s,skeletonMenuSync,skeletonSoftAdaptiveToggle,skeletonAngleMenuSync,skeletonTogglePin,skeletonZoneView,undo,redo,renderFrameCanvas,buildPlayer};'+h.slice(i);
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://adaptive-soft.test/',r=>r.fulfill({contentType:'text/html',body:h}));await p.goto('https://adaptive-soft.test/');
+  const mixed=await p.evaluate(()=>{
+   const {C,S}=T,d=C.mkDoc(),rig=C.mkPath([],{fill:null,stroke:null},{x:320,y:80});
+   rig.id='rig';rig.skel={version:2,mode:'edit',nodes:[0,1,2].map(i=>({id:'j'+i,parent:i?'j'+(i-1):null,x:0,y:i*100,rx:0,ry:i*100}))};C.skeletonBuild(rig);
+   const make=(x,w,h)=>C.mkPath([C.rectContour(w,h,0)],{fill:'#ffaacc'},{x,y:180});
+   const body=make(320,52,220),plate=make(385,30,30);
+   d.layers[0].kfs[0].objs=[rig,body,plate];T.loadDoc(d);T.setTool('bone');
+   const l=S.doc.layers[0],r={id:'rig',lid:l.id,joint:'j1'},o=l.kfs[0].objs[0];
+   function pick(soft){
+    (soft?T.skeletonSoftBindStart:T.skeletonBindStart)({...r,o});
+    T.skeletonBindPick({w:{x:soft?320:385,y:180}});
+    T.SK.hover={...r};T.skeletonMenuSync();
+    return ['boneAttach','boneSoft'].map(id=>document.getElementById(id).getAttribute('aria-pressed'));
+   }
+   const states=[pick(true),pick(false)];
+   const pose=()=>C.evalLayerObjs(l,0),before=pose();
+   o.skel.mode='pose';Object.assign(o.skel.nodes[1],{x:60,y:80});C.skeletonBuild(o);
+   const after=pose();
+   const moved=after[2].t.x!==before[2].t.x&&JSON.stringify(after[1].contours)!==JSON.stringify(before[1].contours);
+   o.skel.mode='edit';Object.assign(o.skel.nodes[1],{x:0,y:100});C.skeletonBuild(o);
+   states.push(pick(false),pick(false),pick(true));
+   return {states,moved};
+  });
+  assert.deepEqual(mixed,{states:[['false','true'],['true','true'],['false','true'],['true','true'],['true','false']],moved:true});
+  console.log('PASS independent classic and soft bindings on one joint');
   const rows=await p.evaluate(()=>{
    const {C}=T,d=C.mkDoc(),rig=C.mkPath([],{fill:null,stroke:null},{x:320,y:80});rig.id='rig';rig.skel={version:2,mode:'edit',nodes:[{id:'root',parent:null,x:0,y:0,rx:0,ry:0},{id:'knee',parent:'root',x:0,y:100,rx:0,ry:100},{id:'foot',parent:'knee',x:0,y:200,rx:0,ry:200}]};C.skeletonBuild(rig);
    const body=C.mkPath([C.rectContour(52,220,24)],{fill:'#6440ff',stroke:'#171721',sw:3},{x:320,y:180});body.id='body';body.skin=C.softBind(body,rig);window.base=JSON.stringify(body.skin.base);window.fixture={d,rig,body};
@@ -35,9 +59,10 @@ const fs=require('fs'),assert=require('assert/strict'),{chromium}=require('playw
   await p.locator('#boneSoftAdaptive').click();assert.equal(await p.locator('#boneSoftAdaptive').getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>T.H.stack.length),1);assert(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs.find(o=>o.id==='body').skin.adaptive));
   await p.evaluate(()=>T.undo());assert(await p.evaluate(()=>!T.S.doc.layers[0].kfs[0].objs.find(o=>o.id==='body').skin.adaptive));await p.evaluate(()=>T.redo());assert(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs.find(o=>o.id==='body').skin.adaptive));
   await p.evaluate(()=>{const r=T.S.doc.layers[0].kfs[0].objs.find(o=>o.id==='rig');r.skel.nodes[1].pin=true;r.skel.rigids=[{id:'fixed',points:r.skel.nodes.slice(0,2).map(n=>({id:n.id,x:n.x,y:n.y}))}];T.SK.hover={...ref};T.SK.softOpen='rig:knee';T.skeletonMenuSync();});
-  for(const id of ['bonePin','boneRigid','boneAttach','boneSoft','boneSoftBind','boneSoftAdaptive'])assert.equal(await p.locator('#'+id).getAttribute('aria-pressed'),'true',id);
+  for(const id of ['bonePin','boneRigid','boneSoft','boneSoftBind','boneSoftAdaptive'])assert.equal(await p.locator('#'+id).getAttribute('aria-pressed'),'true',id);
+  assert.equal(await p.locator('#boneAttach').getAttribute('aria-pressed'),'false');
   assert(await p.evaluate(()=>{const a=getComputedStyle(document.getElementById('bonePin')).backgroundColor,b=getComputedStyle(document.getElementById('boneAdd')).backgroundColor;return a!==b;}));
-  console.log('PASS real experimental button, one Undo/Redo; saved Pin, Rigid, Attach and Soft settings stay visibly pressed when the joint menu opens');
+  console.log('PASS real experimental button, one Undo/Redo; saved Pin, Rigid and Soft settings stay visibly pressed when the joint menu opens');
   const extra=await p.evaluate(()=>{
     const {C}=T,rig=C.clone(fixture.rig);rig.skel.nodes=[{id:'top',parent:null,x:0,y:-70,rx:0,ry:-70},{id:'middle',parent:'top',x:0,y:0,rx:0,ry:0},{id:'left',parent:'middle',x:-75,y:50,rx:-75,ry:50},{id:'right',parent:'middle',x:75,y:50,rx:75,ry:50}];C.skeletonBuild(rig);
     const body=C.mkPath([C.ellipseContour(100,100)],{fill:'#64f',stroke:'#111',sw:2},{x:320,y:80});body.skin=C.softBind(body,rig);if(!body.skin?.regions)throw Error('branched fixture');body.skin.order=C.softOrder(body.skin);

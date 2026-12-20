@@ -504,6 +504,10 @@ body.bone-hud-hidden #boneMenu,body.bone-hud-hidden #boneAngle,body.bone-hud-hid
 #boneAttach { left:38px; top:38px; }
 #bonePin { left:0; top:36px; }
 #boneMenu button[aria-pressed="true"], #boneAngle[aria-pressed="true"] { background:color-mix(in srgb,var(--panel) 68%,#000); box-shadow:inset 0 0 0 3px var(--accent),0 0 0 2px var(--accent); }
+#boneMenu button:is(#bonePin,#boneAttach,#boneSoft,#boneSoftBind,#boneRigid)[aria-pressed="true"] {
+  background:#242334; color:var(--joint-color);
+  box-shadow:inset 0 0 0 2px var(--joint-color),0 0 0 1px #111,0 0 0 2px #fff;
+}
 #boneMode { left:0; top:-36px; }
 :is(#boneAngle,#boneAngleRemove)[hidden] { display:none !important; }
 :is(#boneAngle,#boneAngleRemove) { z-index:9; }
