@@ -1175,6 +1175,30 @@ function softValid(s) {
   const matrix=m=>Array.isArray(m)&&m.length===6&&m.every(Number.isFinite)&&Math.abs(m[0]*m[3]-m[1]*m[2])>1e-10;
   return !!s&&s.version===1&&(s.adaptive==null||typeof s.adaptive==='boolean')&&typeof s.to==='string'&&matrix(s.object)&&Array.isArray(s.bones)&&s.bones.length>0&&s.bones.length<=255&&s.bones.every(b=>b&&typeof b.id==='string'&&typeof b.parent==='string'&&[b.ax,b.ay,b.bx,b.by,b.stiffness].every(Number.isFinite)&&Math.hypot(b.bx-b.ax,b.by-b.ay)>1e-5)&&Array.isArray(s.base)&&s.base.length>0&&s.base.reduce((n,c)=>n+(c?.nodes?.length||0),0)<=512&&s.base.every(c=>c&&Array.isArray(c.nodes)&&c.nodes.length>1&&c.nodes.every(n=>['x','y','ix','iy','ox','oy'].every(k=>Number.isFinite(n[k]))))&&softRegionsValid(s)&&(s.order==null||(Array.isArray(s.order)&&s.order.length<=s.bones.length&&new Set(s.order).size===s.order.length&&s.order.every(id=>typeof id==='string'&&softGroups(s).some(g=>g.id===id))));
 }
+// Test the rest pose once. Do not recruit neighbouring bones as the limb bends.
+function softChainInside(s,nz){
+  const path=new Path2D();tracePath(path,s.base);
+  const ctx=document.createElement('canvas').getContext('2d'),rule=nz?'nonzero':'evenodd';
+  const bounds=contoursBounds(s.base);
+  if(!bounds)return s.bones;
+  const inside=s.bones.filter(({ax,ay,bx,by})=>{
+    // Clip to local bounds before sampling, even for long bones crossing a tiny cuff.
+    let lo=0,hi=1;
+    for(const [a,d,min,max] of [[ax,bx-ax,bounds.x0,bounds.x1],[ay,by-ay,bounds.y0,bounds.y1]]){
+      if(!d){if(a<min||a>max)return false;continue;}
+      const u=(min-a)/d,v=(max-a)/d;
+      lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+      if(lo>=hi)return false;
+    }
+    for(let i=0;i<128;i++){
+      const t=lo+(hi-lo)*(i+.5)/128;
+      if(ctx.isPointInPath(path,ax+(bx-ax)*t,ay+(by-ay)*t,rule))return true;
+    }
+    return false;
+  });
+  // Keep the existing behaviour for deliberately offset chains.
+  return inside.length?inside:s.bones;
+}
 function softBind(o,rig) {
   if(o.kind!=='path'||o.skel||o.rig||o.mirror||!rig.skel)return null;
   const nodes=rig.skel.nodes;
@@ -1185,6 +1209,7 @@ function softBind(o,rig) {
   const m=mmul(minv(M),matOf(rig.t)),byId=new Map(nodes.map(n=>[n.id,n]));
   const bones=nodes.filter(n=>n.parent!=null).map(n=>{const p=byId.get(n.parent),a=mapply(m,p.x,p.y),b=mapply(m,n.x,n.y);return {id:n.id,parent:n.parent,ax:a[0],ay:a[1],bx:b[0],by:b[1],stiffness:.5};});
   const s={version:1,to:rig.id,object:M,base:clone(o.contours),bones};if(!softValid(s))return null;
+  if(!branched&&s.base.every(c=>c.closed))s.bones=softChainInside(s,!!o.nz);
   if(branched){s.regions=softRegions(s,!!o.nz);if(!s.regions)return null;}return s;
 }
 const softPoseCache=new WeakMap();

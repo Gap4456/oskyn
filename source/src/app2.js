@@ -2509,7 +2509,7 @@ function skeletonZoneToggle(r){
 }
 function skeletonZoneColors(skin){return new Map(C.softGroups(skin).map((g,i)=>{if(i<softZonePalette.length)return [g.id,softZonePalette[i]];const h=(i*137.508)%360/60,c=.385,x=c*(1-Math.abs(h%2-1)),m=.4575,rgb=h<1?[c,x,0]:h<2?[x,c,0]:h<3?[0,c,x]:h<4?[0,x,c]:h<5?[x,0,c]:[c,0,x];return [g.id,'#'+rgb.map(v=>Math.round((v+m)*255).toString(16).padStart(2,'0')).join('')];}));}
 function skeletonZoneView(o,rig){
-  if(!o.skin)return o;let posed=o;
+  if(!o.skin||(!o.fill&&!o.grad)||o.fa===0)return o;let posed=o;
   if(!o._softParts&&o.skin.regions&&o.skin.base.length===1&&o.skin.base[0].closed){let skin=softZoneSkins.get(o.skin);if(!skin){skin={...o.skin,order:C.softOrder(o.skin)};softZoneSkins.set(o.skin,skin);}posed=C.softPoseObject({...o,skin},rig);}
   const colors=skeletonZoneColors(o.skin),groups=C.softGroups(o.skin);
   if(!posed._softParts){if(groups.length!==1)return o;const copy=Object.defineProperties({},Object.getOwnPropertyDescriptors(o));copy.fill=colors.get(groups[0].id);copy.fa=1;copy.grad=null;return copy;}

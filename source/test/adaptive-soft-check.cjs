@@ -4,6 +4,24 @@ const fs=require('fs'),assert=require('assert/strict'),{chromium}=require('playw
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try{
   const p=await b.newPage({viewport:{width:1440,height:1000}}),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://adaptive-soft.test/',r=>r.fulfill({contentType:'text/html',body:h}));await p.goto('https://adaptive-soft.test/');
+  const boot=await p.evaluate(()=>{
+   const {C}=T,rig=C.mkPath([],{},{x:0,y:0});
+   rig.skel={version:2,mode:'edit',nodes:[[0,-160],[0,-80],[0,0],[40,0]].map(([x,y],i)=>({id:'j'+i,parent:i?'j'+(i-1):null,x,y,rx:x,ry:y}))};
+   C.skeletonBuild(rig);
+   const shoe=C.mkPath([C.rectContour(100,80,0)],{fill:'#00ff00'},{x:10,y:-15});
+   shoe.skin=C.softBind(shoe,rig);
+   const shape=()=>JSON.stringify(C.softPoseObject(shoe,rig).contours),rest=shape();
+   Object.assign(rig.skel.nodes[0],{x:80,y:-80});
+   const isolated=shape()===rest;
+   Object.assign(rig.skel.nodes[3],{x:32,y:24});
+   const bends=shape()!==rest;
+   const band=C.mkPath([C.rectContour(10,4,0)],{fill:'#00ff00'},{x:0,y:-30});
+   const line=C.mkPath([{closed:false,nodes:[C.node(0,-160),C.node(0,-80),C.node(40,0)]}],{fill:null,stroke:'#111111'},{x:0,y:0});
+   line.skin=C.softBind(line,rig);
+   return [shoe.skin.bones.map(b=>b.id),isolated,bends,C.softBind(band,rig).bones.map(b=>b.id),T.skeletonZoneView(line,rig).fill];
+  });
+  assert.deepEqual(boot,[['j2','j3'],true,true,['j2'],null]);
+  console.log('PASS isolated cuff, active foot, crossing bone and unfilled zone line');
   const mixed=await p.evaluate(()=>{
    const {C,S}=T,d=C.mkDoc(),rig=C.mkPath([],{fill:null,stroke:null},{x:320,y:80});
    rig.id='rig';rig.skel={version:2,mode:'edit',nodes:[0,1,2].map(i=>({id:'j'+i,parent:i?'j'+(i-1):null,x:0,y:i*100,rx:0,ry:i*100}))};C.skeletonBuild(rig);
