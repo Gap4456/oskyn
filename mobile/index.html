@@ -2970,9 +2970,20 @@ function lerpObj(a, b, p, mode, rot) {
     const endPivot = mapply(matOf(b.t),pb[0],pb[1]);
     const pivot=[lerp(pa[0],pb[0],p),lerp(pa[1],pb[1],p)];
     if(!shared)o.pivot=pivot;
+    // Store the arc on the keys only. Moving either endpoint still edits that pose.
+    let arcX=0,arcY=0;
+    const u=a.orbitTween,v=b.orbitTween;
+    if(!shared&&u?.id&&u.id===v?.id&&[u.radius,v.radius,u.direction,v.direction,u.phase,v.phase].every(Number.isFinite)){
+      const from=u.direction+u.phase,to=v.direction+v.phase;
+      const theta=lerp(from,to,p),radius=lerp(u.radius,v.radius,p);
+      if(u.spin&&v.spin)o.t.r=lerp(a.t.r,b.t.r,p);
+      arcX=radius*Math.cos(theta)-lerp(u.radius*Math.cos(from),v.radius*Math.cos(to),p);
+      arcY=radius*Math.sin(theta)-lerp(u.radius*Math.sin(from),v.radius*Math.sin(to),p);
+      o.orbitTween={...u,radius,direction:lerp(u.direction,v.direction,p),phase:lerp(u.phase,v.phase,p)};
+    }
     const actualPivot = mapply(matOf(o.t),pivot[0],pivot[1]);
-    o.t.x += lerp(startPivot[0],endPivot[0],p)-actualPivot[0];
-    o.t.y += lerp(startPivot[1],endPivot[1],p)-actualPivot[1];
+    o.t.x += arcX+lerp(startPivot[0],endPivot[0],p)-actualPivot[0];
+    o.t.y += arcY+lerp(startPivot[1],endPivot[1],p)-actualPivot[1];
   }
   o.op = lerp(nz(a.op, 1), nz(b.op, 1), p);
   o.blur = lerp(nz(a.blur, 0), nz(b.blur, 0), p);
@@ -11176,21 +11187,22 @@ const attachment=(()=>{
   // Keep the full transform and ancestry without touching project objects.
   function attachmentPaths(objects,exclude){
     const paths=[];
-    function visit(o,parent,chain,index){
+    function visit(o,parent,chain,index,root=o){
       if(o.deformFrame)return;
       const id=o.id??index;
       if(o.kind==='group'){
         const m=parent?mmul(parent,matOf(o.t)):matOf(o.t);
         const next=chain.concat(id);
-        o.children.forEach((child,i)=>visit(child,m,next,i));
+        o.children.forEach((child,i)=>visit(child,m,next,i,root));
       }else if(o.kind==='path'){
-        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
+        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
       }
     }
     objects.forEach((o,i)=>{if(o.id!==exclude)visit(o,null,[],i);});
     return paths;
   }
   const pathMatrix=o=>o._attachmentMatrix||matOf(o.t);
+  const centerOf=o=>pivot(o._attachmentRoot||o);
   function begin(){
     if(pick)return cancel();
     const sel=singleSel(),layer=sel&&getLayer(sel.lid);
@@ -11203,9 +11215,9 @@ const attachment=(()=>{
     for(const l of layers().slice().reverse())if(l.visible){
       const visible=C.evalLayerObjs(l,S.frame).filter(o=>!editorObjectHidden(l.id,o.id));
       for(const o of attachmentPaths(visible,l===layer?source.id:null).reverse()){
-        const m=pathMatrix(o);
+        const m=pathMatrix(o),center=centerOf(o);
         o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>{
-          points.push({layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
+          points.push({center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
         }));
       }
     }
@@ -11310,13 +11322,13 @@ const attachment=(()=>{
     const shape=ref?.samples(point.ni,1);
     const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     return (f,history)=>{
-      if(f===frame)return {xy:point.xy};
+      if(f===frame)return {xy:point.xy,center:point.center};
       const paths=attachmentPaths(C.evalLayerObjs(point.layer,f),point.layer===layer?source.id:null);
       const hits=[];
       if(point.mid)for(const o of paths)for(const c of o.contours)
         for(const n of c.nodes)if(n.mid===point.mid)hits.push({o,n});
       const exact=hits.find(h=>h.o.id===point.id)||(hits.length===1&&hits[0]);
-      if(exact)return {xy:mapply(pathMatrix(exact.o),exact.n.x,exact.n.y)};
+      if(exact)return {center:centerOf(exact.o),xy:mapply(pathMatrix(exact.o),exact.n.x,exact.n.y)};
       if(!ref)return;
       const [last,prev]=history;
       const predicted=last.xy.map((v,i)=>prev?v+(v-prev.xy[i])*Math.min(2,(f-last.f)/(last.f-prev.f)):v);
@@ -11337,7 +11349,7 @@ const attachment=(()=>{
         const n=c.nodes[ni],xy=mapply(pathMatrix(o),n.x,n.y);
         const score=diff+.55*near+.1*Math.min(2,Math.abs(Math.log(p.size/ref.size)))+
           .035*Math.min(3,distance(xy,predicted)/ref.size)-(o.id===point.id ? .12 : 0);
-        candidates.push({xy,score,estimated:true});
+        candidates.push({center:centerOf(o),xy,score,estimated:true});
       }
       candidates.sort((a,b)=>a.score-b.score);
       const [best,second]=candidates;
@@ -11357,6 +11369,10 @@ const attachment=(()=>{
       '<div class="grid2" id="attachRange"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
       '<div id="attachTracking"><label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
       '<p class="hint">Off snaps the pivot directly to the node.</p>'+
+      '<label class="chk"><input type="checkbox" id="attachOrbit"> Orbit around target pivot</label>'+
+      '<div id="orbitControls" hidden><label class="chk"><input type="checkbox" id="orbitSpin"> Rotate object with orbit</label>'+
+      '<label>Extra rotation <output id="orbitDegrees"></output><input type="range" style="width:100%" min="-720" max="720" step="5" value="0" id="orbitAngle"></label>'+
+      '<p class="hint" id="orbitInfo"></p></div>'+
       '<label class="chk"><input type="checkbox" checked id="attachSmart"> Smart tracking</label>'+
       '<p class="hint">Match contours when node IDs change. Ambiguous matches are skipped.</p></div>'+
       '<p class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
@@ -11397,7 +11413,7 @@ const attachment=(()=>{
         if(!apply||action.disabled)return;
         pushUndo();
         for(const {k,index} of targets){
-          const copy=clone(source);
+          const copy=clone(source);delete copy.orbitTween;
           if(index<0)k.objs.push(copy);else k.objs[index]=copy;
         }
         closeModal();commit();toast('Static pose applied to '+targets.length+' other keys.');
@@ -11405,11 +11421,30 @@ const attachment=(()=>{
       }
       const changes=[];
       const skipped=[];let estimated=0;
+      const orbit=$('#attachOrbit').checked,spin=$('#orbitSpin').checked;
+      const extra=Number($('#orbitAngle').value);
+      $('#orbitControls').hidden=!orbit;
+      const startPos=$('#attachOffset').checked?pivot(source):point.xy;
+      const vector=(xy,c)=>[xy[0]-c[0],xy[1]-c[1]];
+      const angle=v=>Math.atan2(v[1],v[0]);
+      const arm=vector(startPos,point.center),radius=Math.hypot(...arm);
+      const base=vector(point.xy,point.center);
+      const orbitId=orbit&&apply?uid():null;
+      if(orbit){
+        $('#attachHint').textContent='Follow the node direction around the shape or outer group pivot.';
+        $('#orbitDegrees').textContent=extra+'°';
+        $('#orbitInfo').textContent='Radius '+radius.toFixed(1)+' px · Use a tween for smooth motion. Positive angles turn clockwise.';
+        if(Math.hypot(...base)<1e-6||radius<1e-6){
+          $('#attachCount').textContent='Choose a node and starting position away from the target pivot.';
+          action.disabled=true;return;
+        }
+      }
       const offset=pivot(source).map((v,i)=>$('#attachOffset').checked?v-point.xy[i]:0);
       if(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&a<=b&&b<S.doc.frames){
         const smart=$('#attachSmart').checked;
         const keys=layer.kfs.filter(k=>k.f>=a&&k.f<=b);
         const history=[{f:frame,xy:point.xy}];
+        let lastDirection=angle(base),turn=0,backward=false;
         for(const k of [...keys.filter(k=>k.f>=frame),...keys.filter(k=>k.f<frame).reverse()]){
           if(k.f<frame&&history[0].f>frame)history.splice(0,history.length,{f:frame,xy:point.xy});
           let match;
@@ -11426,11 +11461,28 @@ const attachment=(()=>{
             const id=ids.get(C.kfFor(point.layer,k.f));
             const target=id&&attachmentPaths(C.evalLayerObjs(point.layer,k.f),point.layer===layer?source.id:null).find(o=>o.id===id);
             const node=trackedNode(target,point);
-            if(node)match={xy:mapply(pathMatrix(target),node.x,node.y)};
+            if(node)match={center:centerOf(target),xy:mapply(pathMatrix(target),node.x,node.y)};
           }
           const old=k.objs.find(o=>o.id===source.id);
           if(!match||(old&&(bound(old)||old.kind!==source.kind))){skipped.push(k.f+1);continue;}
           if(match.estimated)estimated++;
+          if(orbit){
+            if(!backward&&k.f<frame){lastDirection=angle(base);turn=0;backward=true;}
+            const ray=vector(match.xy,match.center);
+            if(Math.hypot(...ray)<1e-6){skipped.push(k.f+1);continue;}
+            const direction=angle(ray),delta=direction-lastDirection;
+            turn+=Math.atan2(Math.sin(delta),Math.cos(delta));
+            lastDirection=direction;
+            const span=keys.at(-1).f-keys[0].f;
+            const phase=span?extra*Math.PI/180*(k.f-keys[0].f)/span:0;
+            const theta=angle(arm)+turn+phase;
+            const obj=old||source,r=spin?source.t.r+(turn+phase)*180/Math.PI:obj.t.r;
+            const origin=mapply(matOf({...obj.t,r}),...getPivot(obj));
+            const x=obj.t.x+match.center[0]+radius*Math.cos(theta)-origin[0];
+            const y=obj.t.y+match.center[1]+radius*Math.sin(theta)-origin[1];
+            changes.push({k,old,x,y,r,arc:{id:orbitId,radius,direction:angle(arm)+turn,phase,spin}});
+            continue;
+          }
           const {xy}=match;
           const obj=old||source,origin=pivot(obj);
           changes.push({k,old,x:obj.t.x+xy[0]+offset[0]-origin[0],y:obj.t.y+xy[1]+offset[1]-origin[1]});
@@ -11443,9 +11495,11 @@ const attachment=(()=>{
       $('#mFoot .primary').disabled=!changes.length;
       if(!apply||!changes.length)return;
       pushUndo();
-      for(const {k,old,x,y} of changes){
+      for(const {k,old,x,y,r,arc} of changes){
         const obj=old||clone(source);
         obj.t.x=x;obj.t.y=y;
+        if(arc){obj.t.r=r;obj.pivot=getPivot(obj);obj.orbitTween=arc;}
+        else delete obj.orbitTween;
         if(!old)k.objs.push(obj);
       }
       closeModal();commit();toast('Placed on '+changes.length+' keys · Free to edit');
@@ -11467,6 +11521,22 @@ const attachment=(()=>{
       if(r<dist){best=p;dist=r;}
     }
     if(!best)return toast('Click a highlighted node or press Esc.');
+    // A touch can synthesize a click over the newly opened dialog.
+    if(e.pointerType==='touch'){
+      const clear=()=>{
+        window.removeEventListener('click',guard,true);
+        window.removeEventListener('pointerdown',clear,true);
+      };
+      const guard=ev=>{
+        if(ev.isTrusted&&ev.detail&&Math.hypot(ev.clientX-e.clientX,ev.clientY-e.clientY)<16){
+          ev.preventDefault();ev.stopImmediatePropagation();
+        }
+        clear();
+      };
+      window.addEventListener('click',guard,true);
+      window.addEventListener('pointerdown',clear,true);
+      setTimeout(clear,1000);
+    }
     const state=pick;cancel();dialog(state,best);
   },true);
   // Match a single shape conservatively when copied keys have new IDs.

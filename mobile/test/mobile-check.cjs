@@ -68,6 +68,39 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert(Math.abs(pose.t.x-220)<.01&&Math.abs(pose.t.y-80)<.01,JSON.stringify(pose?.t));
   }
   console.log('PASS group to nested group attachment with rotation, scaling and offset, smart on/off');
+  for(const grouped of [false,true]){
+    const xy=await p.evaluate(grouped=>{
+      const {S,C}=M,d=C.mkDoc(),l=d.layers[0];
+      const rect=()=>C.mkPath([C.rectContour(60,40,0)],{fill:'#7755ff'});
+      const hat=rect();hat.t.x=410;hat.t.y=180;hat.pivot=[10,0];
+      const target=grouped?{id:'group',kind:'group',children:[rect()],t:C.newT()}:rect();
+      target.pivot=[-10,0];target.t.x=330;target.t.y=180;
+      const moved=structuredClone(target);
+      Object.assign(moved.t,{x:360,y:200,r:90,sx:2,sy:2});
+      l.kfs=[C.mkKf(0,[hat,target]),C.mkKf(8,[moved])];l.kfs[0].tween='motion';
+      M.loadDoc(d);M.setTool('select');M.fitView();S.sel=[{lid:l.id,id:hat.id}];M.refreshAll();
+      return M.w2s(300,160);
+    },grouped);
+    await tapAttach('#mobilePropsToggle');await tapAttach('#mobileAttach');
+    await tapAttach('#mFoot .primary');await p.touchscreen.tap(...xy);
+    await tapAttach('#attachOrbit');
+    if(grouped){await tapAttach('#orbitSpin');await p.fill('#orbitAngle','360');}
+    await tapAttach('#mFoot .primary');
+    const poses=await p.evaluate(()=>{
+      const {S,C}=M,l=S.doc.layers[0];
+      return [0,2,4,6,8].map(f=>{
+        const o=C.evalLayerObjs(l,f).find(o=>o.id===l.kfs[0].objs[0].id);
+        return [...C.mapply(C.matOf(o.t),...o.pivot),o.t.r];
+      });
+    });
+    poses.forEach(([x,y,r],i)=>{
+      const angle=(grouped?450:90)*i/4;
+      assert(Math.abs(x-320-i*10-100*Math.cos(angle*Math.PI/180))<.01,JSON.stringify(poses));
+      assert(Math.abs(y-180-100*Math.sin(angle*Math.PI/180))<.01);
+      assert(Math.abs(r-(grouped?angle:0))<.01);
+    });
+  }
+  console.log('PASS Orbit, moving custom pivot, group and shape, fixed radius, +360 and spin');
   await p.reload();await p.waitForSelector('#mobileToolsToggle');
   await p.setViewportSize({width:844,height:390});
   const samples=await p.evaluate(()=>{

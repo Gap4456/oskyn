@@ -1814,9 +1814,20 @@ function lerpObj(a, b, p, mode, rot) {
     const endPivot = mapply(matOf(b.t),pb[0],pb[1]);
     const pivot=[lerp(pa[0],pb[0],p),lerp(pa[1],pb[1],p)];
     if(!shared)o.pivot=pivot;
+    // Store the arc on the keys only. Moving either endpoint still edits that pose.
+    let arcX=0,arcY=0;
+    const u=a.orbitTween,v=b.orbitTween;
+    if(!shared&&u?.id&&u.id===v?.id&&[u.radius,v.radius,u.direction,v.direction,u.phase,v.phase].every(Number.isFinite)){
+      const from=u.direction+u.phase,to=v.direction+v.phase;
+      const theta=lerp(from,to,p),radius=lerp(u.radius,v.radius,p);
+      if(u.spin&&v.spin)o.t.r=lerp(a.t.r,b.t.r,p);
+      arcX=radius*Math.cos(theta)-lerp(u.radius*Math.cos(from),v.radius*Math.cos(to),p);
+      arcY=radius*Math.sin(theta)-lerp(u.radius*Math.sin(from),v.radius*Math.sin(to),p);
+      o.orbitTween={...u,radius,direction:lerp(u.direction,v.direction,p),phase:lerp(u.phase,v.phase,p)};
+    }
     const actualPivot = mapply(matOf(o.t),pivot[0],pivot[1]);
-    o.t.x += lerp(startPivot[0],endPivot[0],p)-actualPivot[0];
-    o.t.y += lerp(startPivot[1],endPivot[1],p)-actualPivot[1];
+    o.t.x += arcX+lerp(startPivot[0],endPivot[0],p)-actualPivot[0];
+    o.t.y += arcY+lerp(startPivot[1],endPivot[1],p)-actualPivot[1];
   }
   o.op = lerp(nz(a.op, 1), nz(b.op, 1), p);
   o.blur = lerp(nz(a.blur, 0), nz(b.blur, 0), p);
