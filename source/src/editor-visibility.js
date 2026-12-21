@@ -38,3 +38,30 @@ drawOverlay=function(ctx){
 function editorHideCloneLayer(from,to){
   for(const group of editorHideState().stack)for(const r of group.slice())if(r.lid===from&&!group.some(q=>q.lid===to&&q.id===r.id))group.push({...r,lid:to});
 }
+
+// Output-only layer copies keep hidden guides available for tween and rig evaluation.
+function outputDocument(doc,rootSymbol=S.edit.at(-1)?.sym){
+  const ps=projectSession(),hides=ps.items.find(p=>p.id===ps.active)?.editorHides;
+  if(!hides?.size)return doc;
+  const scopes=new Map();
+  for(const [path,state] of hides){
+    if(!state.stack.length)continue;
+    const sym=JSON.parse(path).at(-1);
+    if(!scopes.has(sym))scopes.set(sym,new Map());
+    const byLayer=scopes.get(sym);
+    for(const group of state.stack)for(const {lid,id} of group){
+      if(!byLayer.has(lid))byLayer.set(lid,new Set());
+      byLayer.get(lid).add(id);
+    }
+  }
+  if(!scopes.size)return doc;
+  function filtered(ls,sym){
+    const map=scopes.get(sym);
+    if(!map)return ls;
+    return ls.map(l=>map.has(l.id)?{...l,_outputHidden:[...map.get(l.id)]}:l);
+  }
+  const lib={...doc.lib};
+  for(const sym of scopes.keys())if(sym!==undefined&&lib[sym]?.layers)
+    lib[sym]={...lib[sym],layers:filtered(lib[sym].layers,sym)};
+  return {...doc,lib,layers:filtered(doc.layers,rootSymbol)};
+}

@@ -1984,7 +1984,8 @@ function followLayerNodes(objs,layer,t,scope){
 function evalLayerObjs(layer,t) {
   const cache=renderEvalCache,scope=skeletonScopes.get(layer),rows=cache?.get(layer);
   if(rows){const hit=rows.find(r=>r.t===t&&r.el===_ctxEl&&r.lib===_lib&&r.scope===scope);if(hit)return hit.objs;}
-  const el=_ctxEl,lib=_lib,objs=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
+  const el=_ctxEl,lib=_lib,poses=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
+  const objs=layer._outputHidden?.length?poses.filter(o=>!layer._outputHidden.includes(o.id)):poses;
   if(cache){const entry={t,el,lib,scope,objs};if(rows)rows.push(entry);else cache.set(layer,[entry]);}
   return objs;
 }

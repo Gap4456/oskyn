@@ -825,13 +825,18 @@ function onionPinsUI(){
 }
 
 function drawFrameObjs(ctx, f, opt) {
-  let entries=recordEntries(C.evalDoc(S.doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
+  const doc=opt?.editorZones||opt?.onion?S.doc:outputDocument(S.doc);
+  try {
+  let entries=recordEntries(C.evalDoc(doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
   if(opt?.onionCurrent)entries=entries.map(e=>({...e,objs:e.layer.mask?e.objs:e.objs.filter(o=>{if(o.invisMask)return true;const current=opt.onionCurrent.get(e.layer.id+':'+o.id);if(!current)return true;if(current.o===o)return false;current.signature??=JSON.stringify([current.o,current.o._f,current.o._el,current.o.mirror?current.o.children:null,current.o._mirrorCuts]);return current.signature!==JSON.stringify([o,o._f,o._el,o.mirror?o.children:null,o._mirrorCuts]);})}));
   if(opt?.editorZones||opt?.onion)entries=editorHiddenEntries(entries);
   if(opt?.editorZones)entries=skeletonZoneEntries(entries);
   C.drawUnits(ctx,entries,opt);
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
+  } finally {
+    if(doc!==S.doc){C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+  }
 }
 let stageChecks;
 function checkerFill(ctx, z) {

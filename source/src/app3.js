@@ -2686,6 +2686,10 @@ const stageWrap = $('#stagewrap');
 
 /* ---------- export ---------- */
 const tickMs = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+function outputSVG(doc,frame){
+  try{return C.frameSVG(outputDocument(doc),frame);}
+  finally{C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+}
 function renderFrameCanvas(t, scale, o) {
   o = o || {};
   const d = S.doc, c = document.createElement('canvas');
@@ -2706,7 +2710,7 @@ function buildPlayer(opts) {
   const controls = opts.controls !== false, zip = opts.pack === 'zip', bgMode = opts.bg || 'stage';
   const core = document.getElementById('fcCore').textContent.replace(/<\/script/gi, '<\\/script');
   const rtm = document.getElementById('fcRuntime').textContent.replace(/<\/script/gi, '<\\/script');
-  let d = opts.doc || S.doc;
+  let d = outputDocument(opts.doc || S.doc);
   if (opts.hidden || bgMode === 'transparent') {
     d = JSON.parse(JSON.stringify(d, sound ? undefined : noSounds));
     if (opts.hidden) { d.layers.forEach((l) => { l.visible = true; }); for (const k of Object.keys(d.lib || {})) d.lib[k].layers.forEach((l) => { l.visible = true; }); }
@@ -3089,7 +3093,7 @@ async function startExport() {
       return await finish(name + '.html', new Blob([r.html], { type: 'text/html' }));
     }
     if (fmt === 'img') {
-      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([C.frameSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
+      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([outputSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
       const jpeg = s.type === 'jpeg', c = renderFrameCanvas(S.frame, s.scale / 100, { useCamera, transparent: s.transp && !jpeg });
       const b = await toBlob(c, jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
       if (!b) throw new Error('Could not encode the image.');

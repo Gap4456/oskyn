@@ -661,7 +661,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <button class="tbtn karrange" data-karrange="front" title="Bring to top of current layer (Ctrl+Shift+])" aria-label="Bring to top of current layer (Ctrl+Shift+])">F</button>
       <button class="tbtn karrange" data-karrange="group" title="Group selected objects (Ctrl+G)" aria-label="Group selected objects (Ctrl+G)">G</button>
       <button class="tbtn karrange" data-karrange="ungroup" title="Ungroup selected groups (Ctrl+Shift+G)" aria-label="Ungroup selected groups (Ctrl+Shift+G)">U</button>
-      <button class="tbtn karrange" id="bEditorHide" title="Hide selected objects or next front object (editor only)">H</button>
+      <button class="tbtn karrange" id="bEditorHide" title="Hide selected objects or next front object in the editor, preview and exports">H</button>
       <button class="tbtn karrange" id="bEditorShow" title="Show last hidden (right-click for Show all and outlines)">S</button>
       <button class="tbtn karrange" id="bSmart" aria-label="Smart Stroke" aria-pressed="false" title="Smart Stroke — select filled shapes to share a contour">Σ</button>
       <button class="tbtn karrange" id="attachPoint" aria-label="Attachment Point" aria-pressed="false" title="Attachment Point — follow a node or apply a static pose across keys">⊕</button>
@@ -2958,7 +2958,8 @@ function followLayerNodes(objs,layer,t,scope){
 function evalLayerObjs(layer,t) {
   const cache=renderEvalCache,scope=skeletonScopes.get(layer),rows=cache?.get(layer);
   if(rows){const hit=rows.find(r=>r.t===t&&r.el===_ctxEl&&r.lib===_lib&&r.scope===scope);if(hit)return hit.objs;}
-  const el=_ctxEl,lib=_lib,objs=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
+  const el=_ctxEl,lib=_lib,poses=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
+  const objs=layer._outputHidden?.length?poses.filter(o=>!layer._outputHidden.includes(o.id)):poses;
   if(cache){const entry={t,el,lib,scope,objs};if(rows)rows.push(entry);else cache.set(layer,[entry]);}
   return objs;
 }
@@ -6123,13 +6124,18 @@ function onionPinsUI(){
 }
 
 function drawFrameObjs(ctx, f, opt) {
-  let entries=recordEntries(C.evalDoc(S.doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
+  const doc=opt?.editorZones||opt?.onion?S.doc:outputDocument(S.doc);
+  try {
+  let entries=recordEntries(C.evalDoc(doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
   if(opt?.onionCurrent)entries=entries.map(e=>({...e,objs:e.layer.mask?e.objs:e.objs.filter(o=>{if(o.invisMask)return true;const current=opt.onionCurrent.get(e.layer.id+':'+o.id);if(!current)return true;if(current.o===o)return false;current.signature??=JSON.stringify([current.o,current.o._f,current.o._el,current.o.mirror?current.o.children:null,current.o._mirrorCuts]);return current.signature!==JSON.stringify([o,o._f,o._el,o.mirror?o.children:null,o._mirrorCuts]);})}));
   if(opt?.editorZones||opt?.onion)entries=editorHiddenEntries(entries);
   if(opt?.editorZones)entries=skeletonZoneEntries(entries);
   C.drawUnits(ctx,entries,opt);
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
+  } finally {
+    if(doc!==S.doc){C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+  }
 }
 let stageChecks;
 function checkerFill(ctx, z) {
@@ -9738,6 +9744,33 @@ drawOverlay=function(ctx){
 
 function editorHideCloneLayer(from,to){
   for(const group of editorHideState().stack)for(const r of group.slice())if(r.lid===from&&!group.some(q=>q.lid===to&&q.id===r.id))group.push({...r,lid:to});
+}
+
+// Output-only layer copies keep hidden guides available for tween and rig evaluation.
+function outputDocument(doc,rootSymbol=S.edit.at(-1)?.sym){
+  const ps=projectSession(),hides=ps.items.find(p=>p.id===ps.active)?.editorHides;
+  if(!hides?.size)return doc;
+  const scopes=new Map();
+  for(const [path,state] of hides){
+    if(!state.stack.length)continue;
+    const sym=JSON.parse(path).at(-1);
+    if(!scopes.has(sym))scopes.set(sym,new Map());
+    const byLayer=scopes.get(sym);
+    for(const group of state.stack)for(const {lid,id} of group){
+      if(!byLayer.has(lid))byLayer.set(lid,new Set());
+      byLayer.get(lid).add(id);
+    }
+  }
+  if(!scopes.size)return doc;
+  function filtered(ls,sym){
+    const map=scopes.get(sym);
+    if(!map)return ls;
+    return ls.map(l=>map.has(l.id)?{...l,_outputHidden:[...map.get(l.id)]}:l);
+  }
+  const lib={...doc.lib};
+  for(const sym of scopes.keys())if(sym!==undefined&&lib[sym]?.layers)
+    lib[sym]={...lib[sym],layers:filtered(lib[sym].layers,sym)};
+  return {...doc,lib,layers:filtered(doc.layers,rootSymbol)};
 }
 /* Multi-object node editing. Legacy single-object and Record gestures retain
    their original handlers; node coordinates are scoped to an owning object. */
@@ -14248,6 +14281,10 @@ const stageWrap = $('#stagewrap');
 
 /* ---------- export ---------- */
 const tickMs = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+function outputSVG(doc,frame){
+  try{return C.frameSVG(outputDocument(doc),frame);}
+  finally{C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+}
 function renderFrameCanvas(t, scale, o) {
   o = o || {};
   const d = S.doc, c = document.createElement('canvas');
@@ -14268,7 +14305,7 @@ function buildPlayer(opts) {
   const controls = opts.controls !== false, zip = opts.pack === 'zip', bgMode = opts.bg || 'stage';
   const core = document.getElementById('fcCore').textContent.replace(/<\/script/gi, '<\\/script');
   const rtm = document.getElementById('fcRuntime').textContent.replace(/<\/script/gi, '<\\/script');
-  let d = opts.doc || S.doc;
+  let d = outputDocument(opts.doc || S.doc);
   if (opts.hidden || bgMode === 'transparent') {
     d = JSON.parse(JSON.stringify(d, sound ? undefined : noSounds));
     if (opts.hidden) { d.layers.forEach((l) => { l.visible = true; }); for (const k of Object.keys(d.lib || {})) d.lib[k].layers.forEach((l) => { l.visible = true; }); }
@@ -14651,7 +14688,7 @@ async function startExport() {
       return await finish(name + '.html', new Blob([r.html], { type: 'text/html' }));
     }
     if (fmt === 'img') {
-      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([C.frameSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
+      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([outputSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
       const jpeg = s.type === 'jpeg', c = renderFrameCanvas(S.frame, s.scale / 100, { useCamera, transparent: s.transp && !jpeg });
       const b = await toBlob(c, jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
       if (!b) throw new Error('Could not encode the image.');

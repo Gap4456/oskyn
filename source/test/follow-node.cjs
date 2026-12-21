@@ -6,7 +6,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  try{
  const p=await b.newPage({viewport:{width:1450,height:910}});
  p.setDefaultTimeout(3000);const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
- await p.setContent(html.slice(0,i)+'window.T={S,C,w2s,copySel,undo,redo,refreshAll,setFrame,curLayer};'+html.slice(i));
+ await p.setContent(html.slice(0,i)+'window.T={outputDocument,editorHide,S,C,w2s,copySel,undo,redo,refreshAll,setFrame,curLayer};'+html.slice(i));
  const node=await p.evaluate(()=>{
    const {C,S,w2s}=T,d=S.doc,l=d.layers[0],top=C.mkLayer('Candle');
    const star=C.mkPath([C.rectContour(20,40)],{},{x:320,y:100});
@@ -31,6 +31,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    return S.doc.layers[1].kfs.length===1;
  });
  assert.equal(ok,true,JSON.stringify(ok));
+ await p.evaluate(()=>{
+   const {S,C}=T,l=S.doc.layers[0];
+   S.sel=[{lid:l.id,id:l.kfs[0].objs[0].id}];T.editorHide();
+ });
+ const guide=await p.evaluate(()=>{
+   const entries=T.C.evalDoc(T.outputDocument(T.S.doc),28);
+   return [entries[0].objs.length,entries[1].objs[0].t.x];
+ });
+ assert.equal(guide[0],0);assert(guide[1]>410);
+ await p.evaluate(()=>{const l=T.curLayer();T.S.sel=[{lid:l.id,id:'candle'}];T.refreshAll()});
  await p.click('#attachPoint');await p.getByText('Detach from node').click();
  assert(await p.evaluate(()=>!T.curLayer().kfs[0].objs[0].followNode));
  await p.evaluate(()=>T.undo());assert(await p.evaluate(()=>!!T.curLayer().kfs[0].objs[0].followNode));
