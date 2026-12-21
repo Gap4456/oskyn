@@ -463,7 +463,7 @@ function mobileFrameMenu(e){
 }
 const mobileTailGrip=document.createElement('div');mobileTailGrip.id='mobileTailGrip';mobileTailGrip.tabIndex=0;mobileTailGrip.setAttribute('role','slider');mobileTailGrip.setAttribute('aria-label','Animation end frame');mobileTailGrip.title='Drag to change animation length';$('.tl-inner').appendChild(mobileTailGrip);
 function mobileSyncTail(){
-  mobileTailGrip.style.left=(132+S.doc.frames*CW-6)+'px';mobileTailGrip.style.top=RULER+'px';mobileTailGrip.style.height=(layers().length*RH)+'px';
+  mobileTailGrip.style.left=('calc(var(--layer-width) + '+(S.doc.frames*CW-6)+'px)');mobileTailGrip.style.top=RULER+'px';mobileTailGrip.style.height=(layers().length*RH)+'px';
   mobileTailGrip.style.backgroundSize='100% '+RH+'px';mobileTailGrip.setAttribute('aria-valuemin',timelineTailMinimum());mobileTailGrip.setAttribute('aria-valuenow',S.doc.frames);mobileTailGrip.setAttribute('aria-valuetext',S.doc.frames+' frames');mobileTailGrip.hidden=REC.armed;
 }
 const mobileNativeSizeTimeline=sizeTimeline;sizeTimeline=()=>{mobileNativeSizeTimeline();mobileSyncTail();};
@@ -581,3 +581,52 @@ onionPinsUI=function(){
   btn.disabled=S.playing||REC.armed||!curLayer();
   $('#opOff').textContent=S.onion.on?'Turn off':'Turn on';
 };
+
+// Keep the layer tools independent of horizontal frame scrolling.
+const layerCorner=timeline.querySelector('.tl-corner'), layerActions=document.createElement('div');
+layerActions.id='layerActions';
+timelineBar.after(layerActions);
+for(const id of ['lUp','lDown','lAdd','lDup','lMask','lVisAll','lLockAll','lDel'])
+  layerActions.appendChild($('#'+id));
+layerCorner.innerHTML='<button class="tbtn" id="layerExpand" aria-label="Expand layers">☰</button><button class="tbtn" id="layerRename">Rename</button><button class="tbtn" id="layerCollapse" aria-label="Collapse layers">×</button>';
+function layerPanel(open){
+  keyFocus=null;keyArrows.hidden=true;
+  timeline.classList.toggle('layers-open',open);
+  if(open)layerActions.scrollLeft=0;
+  mobileSyncTail();
+}
+$('#layerExpand').onclick=()=>layerPanel(true);
+$('#layerCollapse').onclick=()=>layerPanel(false);
+$('#layerRename').onclick=()=>{
+  const layer=curLayer();
+  if(!layer)return;
+  const body=openModal('Rename layer','<input type="text" aria-label="Layer name" maxlength="40" style="width:100%">',
+    [{label:'Cancel'},{label:'Rename',primary:true,fn:()=>{
+      const name=input.value.trim();
+      if(name&&name!==layer.name){pushUndo();layer.name=name;buildLayerList();commit();}
+    }}]);
+  const input=body.querySelector('input');
+  input.value=layer.name;input.focus();input.select();
+  input.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();$('#mFoot .primary').click();}
+  };
+};
+function mobileLayerRows(){
+  const rows=$$('#tlLayers .lrow');
+  rows.forEach((row,i)=>{
+    const name=row.querySelector('.lname')?.textContent;
+    if(name==null||row.querySelector('.layer-short'))return;
+    const b=document.createElement('button');
+    b.type='button';b.className='layer-short';
+    b.textContent=/^Layer \d+$/.test(name)?name.split(' ')[1]:Array.from(name.trim())[0]||String(rows.length-i);
+    b.setAttribute('aria-label','Open layer '+name);
+    b.style.borderColor=row.querySelector('.sw').style.backgroundColor;
+    b.onclick=()=>{selectLayer(row.dataset.id);layerPanel(true);};
+    row.appendChild(b);
+  });
+  const i=rows.findIndex(r=>r.classList.contains('cur'));
+  $('#lUp').disabled=i<=0;
+  $('#lDown').disabled=i<0||i===rows.length-1;
+}
+new MutationObserver(mobileLayerRows).observe($('#tlLayers'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+mobileLayerRows();

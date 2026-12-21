@@ -6,6 +6,26 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  try{
   const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://mobile.test/',r=>r.fulfill({contentType:'text/html',body:html}));await p.goto('https://mobile.test/');await p.waitForSelector('#mobileToolsToggle');
+  await p.setViewportSize({width:375,height:545});
+  await p.locator('#mobileTimelineToggle').tap();
+  const tapLayer=s=>p.locator(s).tap({timeout:2000});
+  assert.equal((await p.locator('#tlLayers').boundingBox()).width,40);
+  await tapLayer('.layer-short');
+  await tapLayer('#lAdd');
+  await tapLayer('#lDown');
+  assert.equal(await p.locator('.lrow.cur .lname').textContent(),'Layer 2');
+  assert.equal(await p.locator('.lrow .lname').last().textContent(),'Layer 2');
+  await tapLayer('#lUp');
+  assert.equal(await p.locator('.lrow .lname').first().textContent(),'Layer 2');
+  await tapLayer('#layerRename');
+  await p.locator('#mBody input').fill('Ābols');await tapLayer('#mFoot .primary');
+  await tapLayer('#layerCollapse');
+  assert.equal(await p.locator('.cur .layer-short').innerText(),'Ā');
+  await tapLayer('.cur .layer-short');
+  await tapLayer('#lDel');await tapLayer('#layerCollapse');
+  console.log('PASS compact layers, add, lower, raise, rename and collapse');
+  await p.reload();await p.waitForSelector('#mobileToolsToggle');
+  await p.setViewportSize({width:844,height:390});
   const samples=await p.evaluate(()=>{
     const C=M.C, o=C.mkPath([C.rectContour(40,40,0)],{fill:'#ff0000'});
     o.t.x=o.t.y=50;

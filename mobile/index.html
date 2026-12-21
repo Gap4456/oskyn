@@ -635,12 +635,26 @@ body.oskyn-mobile #pLoop { order:-3; }
 body.oskyn-mobile #pOnion { order:-2; }
 body.oskyn-mobile #pUndo,body.oskyn-mobile #pRedo { display:none; }
 body.oskyn-mobile #tlScroll { flex:1; min-height:0; overflow:auto; touch-action:pan-x pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
-body.oskyn-mobile .tl-inner { grid-template-columns:132px max-content; grid-template-rows:40px max-content; }
+body.oskyn-mobile .tl-inner { grid-template-columns:var(--layer-width) max-content; grid-template-rows:40px max-content; }
 body.oskyn-mobile #tlLayers { position:sticky; left:0; }
 body.oskyn-mobile #tlCells,body.oskyn-mobile #tlRuler { touch-action:pan-x pan-y; }
-body.oskyn-mobile .tl-corner { flex-wrap:wrap; padding:0; }
-body.oskyn-mobile .tl-corner .tbtn { min-width:26px; height:36px; }
-body.oskyn-mobile #lUp,body.oskyn-mobile #lDown,body.oskyn-mobile #lVisAll,body.oskyn-mobile #lLockAll { display:none; }
+#tl { --layer-width:40px; }
+#tl.layers-open { --layer-width:min(184px,52vw); }
+body.oskyn-mobile .tl-corner { padding:0; gap:0; }
+#tl .tl-corner button { height:39px; min-width:38px; padding:0; flex:1; font-weight:600; }
+#tl #layerCollapse { flex:none; font-size:21px; }
+#tl #layerExpand { font-size:19px; }
+#tl .tl-corner .grow, #tl.layers-open #layerExpand, #tl:not(.layers-open) :is(#layerCollapse,#layerRename,#layerActions) { display:none; }
+#layerActions { display:flex; flex:none; overflow-x:auto; touch-action:pan-x; border-bottom:1px solid var(--line); }
+#layerActions .tbtn { flex:none; width:44px; height:44px; padding:0; justify-content:center; }
+#layerActions svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.6; }
+#tl:not(.layers-open) .lrow { padding:0; gap:0; }
+#tl:not(.layers-open) .lrow > :not(.layer-short), #tl.layers-open .layer-short { display:none; }
+.layer-short { width:100%; height:100%; border:0; border-left:4px solid; background:transparent; color:inherit; font-weight:700; padding:0 4px 0 0; touch-action:pan-y; }
+.lrow.cur .layer-short { background:var(--accent); color:white; }
+#tl.layers-open .lrow .ib { width:38px; }
+#tl.layers-open .lrow input { min-width:0; font-size:16px; }
+#tl:not(.layers-open) #camRow { overflow:hidden; }
 body.oskyn-mobile .lrow { height:44px; }
 body.oskyn-mobile .lrow .ib { width:28px; height:40px; flex:none; }
 body.oskyn-mobile #boneMenu button,body.oskyn-mobile #boneAngle,body.oskyn-mobile #boneAngleRemove { width:38px; height:38px; min-width:38px; }
@@ -16321,7 +16335,7 @@ function mobileFrameMenu(e){
 }
 const mobileTailGrip=document.createElement('div');mobileTailGrip.id='mobileTailGrip';mobileTailGrip.tabIndex=0;mobileTailGrip.setAttribute('role','slider');mobileTailGrip.setAttribute('aria-label','Animation end frame');mobileTailGrip.title='Drag to change animation length';$('.tl-inner').appendChild(mobileTailGrip);
 function mobileSyncTail(){
-  mobileTailGrip.style.left=(132+S.doc.frames*CW-6)+'px';mobileTailGrip.style.top=RULER+'px';mobileTailGrip.style.height=(layers().length*RH)+'px';
+  mobileTailGrip.style.left=('calc(var(--layer-width) + '+(S.doc.frames*CW-6)+'px)');mobileTailGrip.style.top=RULER+'px';mobileTailGrip.style.height=(layers().length*RH)+'px';
   mobileTailGrip.style.backgroundSize='100% '+RH+'px';mobileTailGrip.setAttribute('aria-valuemin',timelineTailMinimum());mobileTailGrip.setAttribute('aria-valuenow',S.doc.frames);mobileTailGrip.setAttribute('aria-valuetext',S.doc.frames+' frames');mobileTailGrip.hidden=REC.armed;
 }
 const mobileNativeSizeTimeline=sizeTimeline;sizeTimeline=()=>{mobileNativeSizeTimeline();mobileSyncTail();};
@@ -16439,6 +16453,55 @@ onionPinsUI=function(){
   btn.disabled=S.playing||REC.armed||!curLayer();
   $('#opOff').textContent=S.onion.on?'Turn off':'Turn on';
 };
+
+// Keep the layer tools independent of horizontal frame scrolling.
+const layerCorner=timeline.querySelector('.tl-corner'), layerActions=document.createElement('div');
+layerActions.id='layerActions';
+timelineBar.after(layerActions);
+for(const id of ['lUp','lDown','lAdd','lDup','lMask','lVisAll','lLockAll','lDel'])
+  layerActions.appendChild($('#'+id));
+layerCorner.innerHTML='<button class="tbtn" id="layerExpand" aria-label="Expand layers">☰</button><button class="tbtn" id="layerRename">Rename</button><button class="tbtn" id="layerCollapse" aria-label="Collapse layers">×</button>';
+function layerPanel(open){
+  keyFocus=null;keyArrows.hidden=true;
+  timeline.classList.toggle('layers-open',open);
+  if(open)layerActions.scrollLeft=0;
+  mobileSyncTail();
+}
+$('#layerExpand').onclick=()=>layerPanel(true);
+$('#layerCollapse').onclick=()=>layerPanel(false);
+$('#layerRename').onclick=()=>{
+  const layer=curLayer();
+  if(!layer)return;
+  const body=openModal('Rename layer','<input type="text" aria-label="Layer name" maxlength="40" style="width:100%">',
+    [{label:'Cancel'},{label:'Rename',primary:true,fn:()=>{
+      const name=input.value.trim();
+      if(name&&name!==layer.name){pushUndo();layer.name=name;buildLayerList();commit();}
+    }}]);
+  const input=body.querySelector('input');
+  input.value=layer.name;input.focus();input.select();
+  input.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();$('#mFoot .primary').click();}
+  };
+};
+function mobileLayerRows(){
+  const rows=$$('#tlLayers .lrow');
+  rows.forEach((row,i)=>{
+    const name=row.querySelector('.lname')?.textContent;
+    if(name==null||row.querySelector('.layer-short'))return;
+    const b=document.createElement('button');
+    b.type='button';b.className='layer-short';
+    b.textContent=/^Layer \d+$/.test(name)?name.split(' ')[1]:Array.from(name.trim())[0]||String(rows.length-i);
+    b.setAttribute('aria-label','Open layer '+name);
+    b.style.borderColor=row.querySelector('.sw').style.backgroundColor;
+    b.onclick=()=>{selectLayer(row.dataset.id);layerPanel(true);};
+    row.appendChild(b);
+  });
+  const i=rows.findIndex(r=>r.classList.contains('cur'));
+  $('#lUp').disabled=i<=0;
+  $('#lDown').disabled=i<0||i===rows.length-1;
+}
+new MutationObserver(mobileLayerRows).observe($('#tlLayers'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+mobileLayerRows();
 
 })();
 </script>
