@@ -144,6 +144,23 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await p.locator('#bUndo').tap();assert.equal(await angle(),0);
     await p.touchscreen.tap(360,180);await p.waitForTimeout(100);
   }
+  async function toggleScaleMods(){
+    for(const key of ['Shift','Control']){
+      await revealTool('#mobileMod'+key);await p.locator('#mobileMod'+key).tap();
+    }
+    await p.getByRole('button',{name:'Close Tools panel',exact:true}).tap();
+  }
+  await toggleScaleMods();
+  assert.equal(await p.evaluate(()=>M.selectionControlsHidden()),false);
+  await stroke([410,210],[460,222]);
+  const scaled=await p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs[0].t);
+  assert.deepEqual([scaled.x,scaled.y,scaled.sx,scaled.sy],[360,180,2,2]);
+  await p.locator('#bUndo').tap();
+  await stroke([360,110],[430,186]);
+  assert.equal(await angle(),90);
+  await p.locator('#bUndo').tap();
+  await toggleScaleMods();
+  console.log('PASS Shift + Control proportional pivot resize and snapped rotation');
   console.log('PASS Select rotation by touch from both handles and Undo');
   await p.evaluate(()=>{
     const d=M.C.mkDoc(),l=d.layers[0];l.kfs.push(M.C.mkKf(2,[]),M.C.mkKf(6,[]));M.loadDoc(d);

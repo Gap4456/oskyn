@@ -179,7 +179,7 @@ for(const [id,label,icon] of [['tools','Tools','✎'],['props','Properties','☷
   b.addEventListener('pointerup',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;if(Math.hypot(dx,dy)>12){mobileLastClick={button:b,time:performance.now()};mobileOpenPanel(id);}});
 }
 
-function mobileTouchHelp(){openModal('Mobile preview','<p>Use the edge handles for Tools, Properties and Timeline. One panel opens at a time. Swipe inside a panel to scroll. The timeline toolbar and frames scroll independently left and right. Two fingers on the panel heading move the whole panel. ↑ scrolls to the start. Preview and Delete stay visible at the top.</p><p>Select one drawing and drag a round arrow to rotate it. Edit → Show transform handles adds resizing and pivot controls. Two fingers on the canvas pan and zoom the drawing. A second finger cancels an unfinished single-finger edit. Hold a canvas object or a frame for its menu.</p><p>Tap Shift, Control or Alt to latch it, or hold it while drawing. The faint canvas reminders ignore touches. REC arms drag-to-record: drag an object, node or bone, then release to stop. Undo/Redo stay visible.</p><p>Save projects explicitly. Photo import and saving to Files must still be verified on a real iPhone. PWA/offline installation is not included in this preview.</p>');}
+function mobileTouchHelp(){openModal('Mobile preview','<p>Use the edge handles for Tools, Properties and Timeline. One panel opens at a time. Swipe inside a panel to scroll. The timeline toolbar and frames scroll independently left and right. Two fingers on the panel heading move the whole panel. ↑ scrolls to the start. Preview and Delete stay visible at the top.</p><p>Select one drawing and drag a round arrow to rotate it. Edit → Show transform handles adds resizing and pivot controls. Shift also reveals handles and keeps proportions when dragging a corner. Add Control to resize around the pivot. Shift snaps rotation to 15°. Two fingers on the canvas pan and zoom the drawing. A second finger cancels an unfinished single-finger edit. Hold a canvas object or a frame for its menu.</p><p>Tap Shift, Control or Alt to latch it, or hold it while drawing. The faint canvas reminders ignore touches. REC arms drag-to-record: drag an object, node or bone, then release to stop. Undo/Redo stay visible.</p><p>Save projects explicitly. Photo import and saving to Files must still be verified on a real iPhone. PWA/offline installation is not included in this preview.</p>');}
 function mobileEditMenu(pos){
   const one=singleSel(),nodeItems=S.tool==='node'&&nodeEditable(one?.o)&&!one.o.skin&&!one.o.skel?[
     ...['corner','straight','smooth','symmetric','auto'].map((op,i)=>({label:['Corner nodes','Straight segments','Smooth nodes','Symmetric nodes','Auto-smooth nodes'][i],fn:()=>kNodeOperation(op)})),
@@ -228,7 +228,7 @@ const mobileNativePenPreview=drawPenPreview;drawPenPreview=ctx=>{
 
 const nativeSetTab=setTab;setTab=(...args)=>{nativeSetTab(...args);if(mobile.panel==='props')requestAnimationFrame(()=>mobileApplyPanel(mobile.panels.props));};
 
-const nativeHiddenControls=selectionControlsHidden;selectionControlsHidden=()=>S.tool==='select'&&(!mobile.transform||mobileKey('Shift'))||nativeHiddenControls();
+selectionControlsHidden=()=>S.tool==='select'&&!mobile.transform&&!mobileKey('Shift')&&!S.shiftHeld;
 const nativeHitHandle=hitHandle;hitHandle=(handles,x,y)=>{for(const h of handles){const p=w2s(h.x,h.y);if(Math.hypot(p[0]-x,p[1]-y)<=15)return h;}return nativeHitHandle(handles,x,y);};
 const nativeNodeHit=hitNodePart;hitNodePart=(o,x,y)=>{let hit=null,distance=14;for(let ci=0;ci<o.contours.length;ci++)for(let ni=0;ni<o.contours[ci].nodes.length;ni++){const p=nodeScreen(o,o.contours[ci].nodes[ni],'anchor'),d=Math.hypot(p[0]-x,p[1]-y);if(d<distance){distance=d;hit={ci,ni,part:'anchor'};}}return hit||nativeNodeHit(o,x,y);};
 const nativeSkeletonModifiers=skeletonHudModifiers;skeletonHudModifiers=(ctrl,shift)=>nativeSkeletonModifiers(ctrl||mobileKey('Control'),shift||mobileKey('Shift'));
@@ -253,7 +253,21 @@ const nativeRecordBegin=recordBegin;recordBegin=()=>{if(!REC.running&&REC.live&&
 const nativeRecordStop=recordStop;recordStop=()=>{const was=REC.running;nativeRecordStop();if(was){mobile.recordUntil=performance.now()+3000;setTimeout(mobileSyncRecord,3100);}mobileSyncRecord();};
 const nativeToast=toast;toast=(msg,options)=>nativeToast(String(msg).startsWith('Record: choose a start frame')?'REC ready: drag an object, selected anchors or a bone. Release to stop.':msg,options);
 const nativeOnDown=onDown,nativeOnMove=onMove,nativeOnUp=onUp;
-onDown=e=>{if(S.tool==='bone')skeletonHoverAt(stagePt(e),false,true);nativeOnDown(mobileEvent(e));};
+onDown=e=>{
+  if(S.tool==='bone')skeletonHoverAt(stagePt(e),false,true);
+  const event=mobileEvent(e);
+  // Only bypass Ctrl marquee on a visible transform handle. Drag moves
+  // still receive Ctrl for pivot scaling and Shift for proportions/snap.
+  if(S.tool==='select'&&event.ctrlKey&&event.button===0&&!S.space){
+    const one=singleSel(),p=stagePt(event);
+    if(one&&!one.o.skel&&!getLayer(one.lid).locked&&(
+      mobileRotators(one).some(q=>Math.hypot(q.x-p.sx,q.y-p.sy)<=22)||
+      hitHandle(getHandles(one.o),p.sx,p.sy))){
+      return nativeOnDown(mobileEvent(e,{ctrlKey:false}));
+    }
+  }
+  nativeOnDown(event);
+};
 onMove=e=>{if(S.drag&&S.drag.type!=='pan'&&REC.armed&&S.frame<899)REC.held=true;nativeOnMove(mobileEvent(e));};
 onUp=e=>{nativeOnUp(mobileEvent(e));REC.held=false;mobileSyncRecord();};
 
@@ -297,7 +311,7 @@ stage.addEventListener('pointerdown',e=>{
   }
   mobileTouch.first=mobileTouch.last=mobileFreezeEvent(e);mobileTouch.mode='pending';mobileTouch.timer=setTimeout(mobileStartSingle,80);
   mobileTouch.hold=setTimeout(()=>{
-    if(S.drag?.type==='rotate'||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
+    if(['rotate','scale'].includes(S.drag?.type)||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
     mobileCancelSingle();const p=stagePt(e);if(S.tool==='bone'){skeletonHoverAt(p,false,true);skeletonMenuSync();}else {const hit=hitAt(p.w.x,p.w.y,8);if(hit){S.sel=[{lid:hit.lid,id:hit.id}];selectLayer(hit.lid,true);if(S.tool==='node'&&nodeEditable(hit.o)&&!hit.o.skin&&!hit.o.skel){const n=hitNodePart(hit.o,p.sx,p.sy);if(n?.part==='anchor'){S.nodeSel={ci:n.ci,ni:n.ni};S.kNodeSelection=[n.ci+':'+n.ni];}}refreshProps();invalidate();}mobileEditMenu({x:e.clientX,y:e.clientY});}mobileTouch.mode='menu';
   },550);
 },{capture:true,passive:false});
@@ -503,7 +517,7 @@ starDraw=ctx=>{
 
 // Keep rotation available without exposing resize and pivot targets on tiny artwork.
 function mobileRotators(one){
-  if(S.tool!=='select'||S.shiftHeld||mobileKey('Shift')||!one||one.o.skel||one.o.mirror||getLayer(one.lid)?.locked)return [];
+  if(S.tool!=='select'||!one||one.o.skel||one.o.mirror||getLayer(one.lid)?.locked)return [];
   const o=one.o,b=localBounds(o);if(!b)return [];
   const m=matOf(o.t),cx=(b.x0+b.x1)/2,len=Math.hypot(m[2],m[3])||1;
   return [-1,1].map(sign=>{
