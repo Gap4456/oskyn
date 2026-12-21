@@ -156,7 +156,7 @@ for(const [id,label,icon] of [['tools','Tools','✎'],['props','Properties','☷
   b.addEventListener('pointerup',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;if(Math.hypot(dx,dy)>12){mobileLastClick={button:b,time:performance.now()};mobileOpenPanel(id);}});
 }
 
-function mobileTouchHelp(){openModal('Mobile preview','<p>Use the edge handles for Tools, Properties and Timeline. One panel opens at a time. Swipe inside a panel to scroll. The timeline toolbar and frames scroll independently left and right. Two fingers on the panel heading move the whole panel. ↑ scrolls to the start. Preview and Delete stay visible at the top.</p><p>Two fingers on the canvas pan and zoom the drawing. A second finger cancels an unfinished single-finger edit. Hold a canvas object or a frame for its menu.</p><p>Tap Shift, Control or Alt to latch it, or hold it while drawing. The faint canvas reminders ignore touches. REC arms drag-to-record: drag an object, node or bone, then release to stop. Undo/Redo stay visible.</p><p>Save projects explicitly. Photo import and saving to Files must still be verified on a real iPhone. PWA/offline installation is not included in this preview.</p>');}
+function mobileTouchHelp(){openModal('Mobile preview','<p>Use the edge handles for Tools, Properties and Timeline. One panel opens at a time. Swipe inside a panel to scroll. The timeline toolbar and frames scroll independently left and right. Two fingers on the panel heading move the whole panel. ↑ scrolls to the start. Preview and Delete stay visible at the top.</p><p>Select one drawing and drag a round arrow to rotate it. Edit → Show transform handles adds resizing and pivot controls. Two fingers on the canvas pan and zoom the drawing. A second finger cancels an unfinished single-finger edit. Hold a canvas object or a frame for its menu.</p><p>Tap Shift, Control or Alt to latch it, or hold it while drawing. The faint canvas reminders ignore touches. REC arms drag-to-record: drag an object, node or bone, then release to stop. Undo/Redo stay visible.</p><p>Save projects explicitly. Photo import and saving to Files must still be verified on a real iPhone. PWA/offline installation is not included in this preview.</p>');}
 function mobileEditMenu(pos){
   const one=singleSel(),nodeItems=S.tool==='node'&&nodeEditable(one?.o)&&!one.o.skin&&!one.o.skel?[
     ...['corner','straight','smooth','symmetric','auto'].map((op,i)=>({label:['Corner nodes','Straight segments','Smooth nodes','Symmetric nodes','Auto-smooth nodes'][i],fn:()=>kNodeOperation(op)})),
@@ -170,7 +170,7 @@ function mobileEditMenu(pos){
     {label:'Copy objects',disabled:!S.sel.length,fn:copySel},{label:'Paste objects',disabled:!S.clipboard.length,fn:()=>pasteClip()},
     {label:'Duplicate',disabled:!S.sel.length,fn:duplicateSel},{label:'Delete selected',disabled:!S.sel.length,fn:deleteSel},
     {label:'Deselect',fn:()=>{S.sel=[];S.nodeSel=null;refreshProps();invalidate();}},
-    {label:mobile.transform?'Move only':'Show transform handles',fn:()=>{mobile.transform=!mobile.transform;invalidate();}},
+    {label:mobile.transform?'Hide resize and pivot':'Show transform handles',fn:()=>{mobile.transform=!mobile.transform;invalidate();}},
     {label:'Undo/Redo on '+(document.body.classList.contains('mobile-right-handed')?'left':'right'),fn:()=>document.body.classList.toggle('mobile-right-handed')},'-',
     {label:'Touch help',fn:mobileTouchHelp}
   ],pos);
@@ -273,7 +273,7 @@ stage.addEventListener('pointerdown',e=>{
   }
   mobileTouch.first=mobileTouch.last=mobileFreezeEvent(e);mobileTouch.mode='pending';mobileTouch.timer=setTimeout(mobileStartSingle,80);
   mobileTouch.hold=setTimeout(()=>{
-    if(REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
+    if(S.drag?.type==='rotate'||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
     mobileCancelSingle();const p=stagePt(e);if(S.tool==='bone'){skeletonHoverAt(p,false,true);skeletonMenuSync();}else {const hit=hitAt(p.w.x,p.w.y,8);if(hit){S.sel=[{lid:hit.lid,id:hit.id}];selectLayer(hit.lid,true);if(S.tool==='node'&&nodeEditable(hit.o)&&!hit.o.skin&&!hit.o.skel){const n=hitNodePart(hit.o,p.sx,p.sy);if(n?.part==='anchor'){S.nodeSel={ci:n.ci,ni:n.ni};S.kNodeSelection=[n.ci+':'+n.ni];}}refreshProps();invalidate();}mobileEditMenu({x:e.clientX,y:e.clientY});}mobileTouch.mode='menu';
   },550);
 },{capture:true,passive:false});
@@ -409,4 +409,37 @@ starDraw=ctx=>{
   const [dx,dy]=S.starHudOffsets?.get(one.id)||[0,0];
   starCountHUD.style.left=rect.left+clamp(x+dx,L,R)+'px';
   starCountHUD.style.top=rect.top+clamp(y+dy,T,B)+'px';
+};
+
+// Keep rotation available without exposing resize and pivot targets on tiny artwork.
+function mobileRotators(one){
+  if(S.tool!=='select'||S.shiftHeld||mobileKey('Shift')||!one||one.o.skel||one.o.mirror||getLayer(one.lid)?.locked)return [];
+  const o=one.o,b=localBounds(o);if(!b)return [];
+  const m=matOf(o.t),cx=(b.x0+b.x1)/2,len=Math.hypot(m[2],m[3])||1;
+  return [-1,1].map(sign=>{
+    const [ax,ay]=w2s(...mapply(m,cx,sign<0?b.y0:b.y1));
+    return {ax,ay,x:ax+sign*40*m[2]/len,y:ay+sign*40*m[3]/len,id:sign<0?'rot':'rotSouth'};
+  });
+}
+const mobileSelectionDown=selDown;
+selDown=(e,p)=>{
+  const one=singleSel();
+  const h=mobileRotators(one).find(q=>Math.hypot(q.x-p.sx,q.y-p.sy)<=22);
+  if(!h)return mobileSelectionDown(e,p);
+  S.drag={type:'rotate',h,start:p.w,started:false,lid:one.lid,id:one.id};
+};
+const mobileHandles=getHandles;
+getHandles=o=>mobileHandles(o).filter(h=>!h.id.startsWith('rot'));
+const mobileOverlay=drawOverlay;
+drawOverlay=ctx=>{
+  mobileOverlay(ctx);
+  if(S.tool!=='select')return;
+  for(const {ax,ay,x,y} of mobileRotators(singleSel())){
+    ctx.save();ctx.translate(x,y);ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(ax-x,ay-y);ctx.lineTo(0,0);
+    ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle=CSSV.accent;ctx.lineWidth=1.5;ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,14,0,2*Math.PI);ctx.fillStyle=CSSV.accent;ctx.fill();
+    ctx.strokeStyle=CSSV.accentFg;ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,7,.55,Math.PI*2-.45);ctx.lineTo(6,-8);ctx.moveTo(6,-3);ctx.lineTo(1,-3);ctx.stroke();ctx.restore();
+  }
 };

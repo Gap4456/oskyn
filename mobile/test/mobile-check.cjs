@@ -122,6 +122,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert(await p.evaluate(()=>M.S.doc.frames<12&&M.S.doc.frames>=1));assert.equal(await p.evaluate(()=>M.H.stack.length),1);await p.locator('#bUndo').tap();assert.equal(await p.evaluate(()=>M.S.doc.frames),12);
   await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
   console.log('PASS More exposes Path/Grid/Snap/themes and the touch end grip shortens the timeline with one Undo');
+  await p.evaluate(()=>{
+    const d=M.C.mkDoc(),l=d.layers[0],o=M.C.mkPath([M.C.rectContour(100,60,0)],{fill:'#7755ff'},{x:360,y:180});
+    l.kfs[0].objs=[o];M.loadDoc(d);M.setTool('select');M.S.view={z:1,px:0,py:0};M.S.autoFit=false;M.refreshAll();
+  });
+  await p.touchscreen.tap(360,180);
+  const angle=()=>p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs[0].t.r);
+  for(const sign of [-1,1]){
+    await stroke([360,180+sign*70],[360-sign*70,180],100);
+    assert(Math.abs(await angle()-90)<.01,'quarter turn from either handle');
+    await p.locator('#bUndo').tap();assert.equal(await angle(),0);
+    await p.touchscreen.tap(360,180);await p.waitForTimeout(100);
+  }
+  console.log('PASS Select rotation by touch from both handles and Undo');
   // Resizing, focus, pan and project switches must not move toolbar handles outside the viewport.
   for(const [width,height] of [[390,844],[844,390],[320,568],[390,844]]){
     await p.setViewportSize({width,height});await p.waitForTimeout(90);
