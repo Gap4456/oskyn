@@ -602,7 +602,6 @@ function create(doc, cv, opt) {
     /* clips present on the first frame were not born during a tick, so they advance with the root from the very first tick */
     (function clearFresh(i) { for (const k of i.kids.values()) { k.fresh = false; clearFresh(k); } })(rootInst);
     render();
-    if(opt.manual){stepTweens(0);return;}
     let last = performance.now(), acc = 0;
     const loop = (now) => {
       raf = requestAnimationFrame(loop);
@@ -625,7 +624,6 @@ function create(doc, cv, opt) {
       cv.height=Math.max(1,Math.round(doc.h*dpr));
       render();
     },
-    advance(frame){stepTweens(frame*1000/doc.fps);tickAll();},
     root: rootInst.proxy, errors, start, render, hasScripts: hasScripts(),
     setPaused: (v) => { paused = !!v; }, isPaused: () => paused, tick: tickAll,
     scrub: (f) => { goto(rootInst, f, false); render(); },

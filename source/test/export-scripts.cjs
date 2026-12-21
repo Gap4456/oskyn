@@ -25,7 +25,8 @@ const {execFileSync}=require('node:child_process');
   for(const [fmt,on,type] of formats){
     await p.evaluate(fmt=>{window.saved=null;M.openExport(fmt)},fmt);
     if(type)await p.selectOption('[data-s="vid.format"]',type);
-    await p.locator('[data-s="'+fmt+'.scripts"]').setChecked(on);
+    assert.equal(await p.locator('[data-s="'+fmt+'.scripts"]').count(),0);
+    await p.evaluate(on=>{M.S.doc.lib.Wax.layers[0].kfs[2].script=on?'this.stop()':'this.stop(); this.play();'},on);
     const bytes=await p.evaluate(async()=>{
       await M.startExport();
       if(!window.saved)throw Error(document.querySelector('#mBody').textContent);

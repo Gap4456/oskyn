@@ -12,6 +12,22 @@ const nz = (v, d) => (v == null ? d : v);
 let _lib = {};            /* symbol library of the current document (name -> {layers, frames}) */
 let _mctx = null;
 let _ctxEl = null;        /* unwrapped elapsed frames of the enclosing clip (movie clips nested in clips keep playing) */         /* 2D context used to measure text */
+// Recognize standalone Movie Clip stops without evaluating project code.
+let exportStops=null;
+function movieRenderer(lib){
+  const stops=new Map();
+  for(const [name,clip] of Object.entries(lib||{})){
+    for(const layer of clip.layers||[])for(const key of layer.kfs||[]){
+      if(/^\s*this\.stop\s*\(\s*\)\s*;?\s*$/.test(key.script||''))
+        stops.set(name,Math.min(key.f,stops.get(name)??Infinity));
+    }
+  }
+  return draw=>{
+    const previous=exportStops;
+    try{exportStops=stops;return draw();}
+    finally{exportStops=previous;}
+  };
+}
 function setLib(l) { _lib = l || {}; }
 function setMeasure(c) { _mctx = c; }
 
@@ -1910,7 +1926,8 @@ function withClips(layer, i, t, objs) {
       /* Groups add no timeline: graphic modes and nested Movie Clip clocks
          use the enclosing layer's frame exactly as ungrouped instances do. */
       const el=Math.max(0,(o.mc&&_ctxEl!=null?_ctxEl:t)-start),first=o.mc?0:(o.first||0),mode=o.mc?'loop':o.mode;
-      const f=mode==='single'?first:mode==='once'?Math.min(first+el,n-1):(first+el)%n;
+      const stop=o.mc?exportStops?.get(o.sym):undefined;
+      const f=stop!=null?Math.min(el,stop):mode==='single'?first:mode==='once'?Math.min(first+el,n-1):(first+el)%n;
       const copy=Object.assign({},o);
       Object.defineProperty(copy,'_f',{value:f,enumerable:false});Object.defineProperty(copy,'_el',{value:el,enumerable:false});return copy;
     });
@@ -3695,6 +3712,6 @@ root.FCCore = {
   attachmentContours, poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
   rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
-  as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
+  as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, movieRenderer, setLib, setMeasure, kidsOf, layoutText
 };
 })(typeof window !== 'undefined' ? window : globalThis);
