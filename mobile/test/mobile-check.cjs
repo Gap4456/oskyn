@@ -46,6 +46,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await p.locator('#attachOffset').waitFor({state:'visible',timeout:2000});
   await tapAttach('#mFoot button:first-child');
   console.log('PASS mobile object attachment, Esc, retry and touch node selection');
+  for(const smart of [true,false]){
+    const xy=await p.evaluate(()=>{
+      const {S,C}=M,d=C.mkDoc(),l=d.layers[0];
+      const rect=()=>C.mkPath([C.rectContour(60,40,0)],{fill:'#7755ff'});
+      const group=(id,x,y,children)=>({id,kind:'group',children,t:{...C.newT(),x,y}});
+      const hat=group('hat',140,100,[rect(),rect()]);
+      const target=group('bird',360,180,[group('head',10,0,[rect()])]);
+      const moved=structuredClone(target);
+      Object.assign(moved.t,{x:400,r:90,sx:2});
+      l.kfs=[C.mkKf(0,[hat,target]),C.mkKf(6,[moved])];
+      M.loadDoc(d);M.setTool('select');M.fitView();S.sel=[{lid:l.id,id:hat.id}];M.refreshAll();
+      return M.w2s(340,160);
+    });
+    await tapAttach('#mobilePropsToggle');await tapAttach('#mobileAttach');
+    await tapAttach('#mFoot .primary');await p.touchscreen.tap(...xy);
+    if(!smart)await tapAttach('#attachSmart');
+    await tapAttach('#mFoot .primary');
+    const pose=await p.evaluate(()=>M.S.doc.layers[0].kfs[1].objs.find(o=>o.id==='hat'));
+    assert.equal(pose?.children.length,2);
+    assert(Math.abs(pose.t.x-220)<.01&&Math.abs(pose.t.y-80)<.01,JSON.stringify(pose?.t));
+  }
+  console.log('PASS group to nested group attachment with rotation, scaling and offset, smart on/off');
   await p.reload();await p.waitForSelector('#mobileToolsToggle');
   await p.setViewportSize({width:844,height:390});
   const samples=await p.evaluate(()=>{

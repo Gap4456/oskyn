@@ -10989,6 +10989,24 @@ const attachment=(()=>{
   }
   function bound(o){return o.nodePins?.length||o.skel||o.rig||o.skin||o.bind||o.sbind||o.deformFrame;}
   function pivot(o){return mapply(matOf(o.t),...getPivot(o));}
+  // Keep the full transform and ancestry without touching project objects.
+  function attachmentPaths(objects,exclude){
+    const paths=[];
+    function visit(o,parent,chain,index){
+      if(o.deformFrame)return;
+      const id=o.id??index;
+      if(o.kind==='group'){
+        const m=parent?mmul(parent,matOf(o.t)):matOf(o.t);
+        const next=chain.concat(id);
+        o.children.forEach((child,i)=>visit(child,m,next,i));
+      }else if(o.kind==='path'){
+        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
+      }
+    }
+    objects.forEach((o,i)=>{if(o.id!==exclude)visit(o,null,[],i);});
+    return paths;
+  }
+  const pathMatrix=o=>o._attachmentMatrix||matOf(o.t);
   function begin(){
     if(pick)return cancel();
     const sel=singleSel(),layer=sel&&getLayer(sel.lid);
@@ -10999,9 +11017,9 @@ const attachment=(()=>{
     if(bound(source))return toast('Select an object without a bone binding.');
     const points=[];
     for(const l of layers().slice().reverse())if(l.visible){
-      for(const o of C.evalLayerObjs(l,S.frame).slice().reverse()){
-        if(o.kind!=='path'||o.deformFrame||editorObjectHidden(l.id,o.id)||(l===layer&&o.id===source.id))continue;
-        const m=matOf(o.t);
+      const visible=C.evalLayerObjs(l,S.frame).filter(o=>!editorObjectHidden(l.id,o.id));
+      for(const o of attachmentPaths(visible,l===layer?source.id:null).reverse()){
+        const m=pathMatrix(o);
         o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>{
           points.push({layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
         }));
@@ -11045,8 +11063,7 @@ const attachment=(()=>{
       let id=point.id;
       for(let i=start;ks[i+step];i+=step){
         const next=ks[i+step];
-        const paths=next.objs.filter(o=>o.kind==='path'&&!o.deformFrame&&
-          !(point.layer===pickLayer&&o.id===sourceId));
+        const paths=attachmentPaths(next.objs,point.layer===pickLayer?sourceId:null);
         const exact=paths.filter(o=>o.id===id||o.id===point.id);
         const matches=point.mid?paths.filter(o=>o.contours.some(c=>c.nodes.some(n=>n.mid===point.mid))):[];
         let found=matches.find(o=>o.id===id)||matches.find(o=>o.id===point.id)||
@@ -11110,13 +11127,12 @@ const attachment=(()=>{
     const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     return (f,history)=>{
       if(f===frame)return {xy:point.xy};
-      const paths=C.evalLayerObjs(point.layer,f).filter(o=>o.kind==='path'&&!o.deformFrame&&
-        !(point.layer===layer&&o.id===source.id));
+      const paths=attachmentPaths(C.evalLayerObjs(point.layer,f),point.layer===layer?source.id:null);
       const hits=[];
       if(point.mid)for(const o of paths)for(const c of o.contours)
         for(const n of c.nodes)if(n.mid===point.mid)hits.push({o,n});
       const exact=hits.find(h=>h.o.id===point.id)||(hits.length===1&&hits[0]);
-      if(exact)return {xy:mapply(matOf(exact.o.t),exact.n.x,exact.n.y)};
+      if(exact)return {xy:mapply(pathMatrix(exact.o),exact.n.x,exact.n.y)};
       if(!ref)return;
       const [last,prev]=history;
       const predicted=last.xy.map((v,i)=>prev?v+(v-prev.xy[i])*Math.min(2,(f-last.f)/(last.f-prev.f)):v);
@@ -11134,7 +11150,7 @@ const attachment=(()=>{
         const error=dir=>p.samples(ni,dir).reduce((sum,v,i)=>sum+distance(v,shape[i]),0)/16;
         const diff=Math.min(error(1),error(-1));
         if(diff>.24)continue;
-        const n=c.nodes[ni],xy=mapply(matOf(o.t),n.x,n.y);
+        const n=c.nodes[ni],xy=mapply(pathMatrix(o),n.x,n.y);
         const score=diff+.55*near+.1*Math.min(2,Math.abs(Math.log(p.size/ref.size)))+
           .035*Math.min(3,distance(xy,predicted)/ref.size)-(o.id===point.id ? .12 : 0);
         candidates.push({xy,score,estimated:true});
@@ -11224,9 +11240,9 @@ const attachment=(()=>{
           }else{
             ids??=targetIds(point,frame,layer,source.id);
             const id=ids.get(C.kfFor(point.layer,k.f));
-            const target=id&&C.evalLayerObjs(point.layer,k.f).find(o=>o.id===id);
+            const target=id&&attachmentPaths(C.evalLayerObjs(point.layer,k.f),point.layer===layer?source.id:null).find(o=>o.id===id);
             const node=trackedNode(target,point);
-            if(node)match={xy:mapply(matOf(target.t),node.x,node.y)};
+            if(node)match={xy:mapply(pathMatrix(target),node.x,node.y)};
           }
           const old=k.objs.find(o=>o.id===source.id);
           if(!match||(old&&(bound(old)||old.kind!==source.kind))){skipped.push(k.f+1);continue;}
