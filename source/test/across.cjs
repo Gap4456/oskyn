@@ -21,6 +21,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   if(mobile)await click('#mobilePropsToggle');
   const keys=()=>p.evaluate(()=>M.S.doc.layers[0].kfs);
   const orig=await keys();
+  assert(await p.locator('#across').evaluate(el=>{const r=el.getBoundingClientRect();return r.width>150&&r.top>=0&&r.bottom<=innerHeight}));
   await click('#across');
   await p.selectOption('#acMode','Relative');
   await p.fill('#ac_blur','5');await click('#acSmart');
@@ -29,7 +30,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await click('#mFoot .primary');
   assert.deepEqual((await keys()).map(k=>k.objs[0].blur),[5,15,5,undefined]);
   await p.evaluate(()=>M.undo());assert.deepEqual(await keys(),orig);
-  await click('#across');await p.fill('#acTo','4');
+  if(mobile){
+    await p.getByRole('button',{name:'Close Properties panel'}).tap();await click('#mobileEdit');
+    await p.getByRole('menuitem',{name:/Edit across frames/}).tap();
+  }else await click('#across');
+  await p.fill('#acTo','4');
   await p.fill('#ac_fill','#ff0000');await p.fill('#ac_stroke','#00ff00');
   await p.fill('#ac_sw','7');await p.fill('#ac_op','40');
   await click('#mFoot .primary');

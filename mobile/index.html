@@ -879,7 +879,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
     <div class="pane" role="tabpanel" id="pane-obj" data-pane="obj" aria-labelledby="tab-obj">
     <div class="sec">
-      <h3>Selection <button type="button" class="btn" id="across" title="Edit across frames" aria-label="Edit across frames" style="font-size:22px;line-height:1;padding:2px 9px" disabled>∞</button> <em id="selInfo">none</em></h3>
+      <h3>Selection <em id="selInfo">none</em></h3>
+      <button type="button" class="btn primary" id="across" aria-label="Edit across frames" style="width:100%;min-height:36px;margin-bottom:8px;font-weight:600" disabled><span aria-hidden="true" style="font-size:21px;line-height:1;vertical-align:middle">∞</span> Edit across frames</button>
       <div id="smartPanel" hidden>
         <div class="row"><span>Σ Outline</span><div class="ctl">
           <input type="color" id="smartColor" aria-label="Smart Stroke colour">
@@ -16047,6 +16048,7 @@ function mobileEditMenu(pos){
     ...nodeItems,
     ...(one?.o.kind==='clip'?[{label:'Edit symbol',fn:()=>enterSym(one.o.sym)}]:[]),
     ...(one?.o.kind==='text'?[{label:'Edit text',fn:()=>startTextEdit(null,{lid:one.lid,id:one.id})}]:[]),
+    {label:'∞ Edit across frames',disabled:!one,fn:()=>{mobileClosePanel();$('#across').click();}},
     ...(one?[{label:'⊕ Attachment Point',fn:()=>{mobileClosePanel();setTool('select');$('#attachPoint').click();}}]:[]),
     {label:'Copy objects',disabled:!S.sel.length,fn:copySel},{label:'Paste objects',disabled:!S.clipboard.length,fn:()=>pasteClip()},
     {label:'Duplicate',disabled:!S.sel.length,fn:duplicateSel},{label:'Delete selected',disabled:!S.sel.length,fn:deleteSel},

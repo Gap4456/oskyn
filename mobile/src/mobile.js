@@ -190,6 +190,7 @@ function mobileEditMenu(pos){
     ...nodeItems,
     ...(one?.o.kind==='clip'?[{label:'Edit symbol',fn:()=>enterSym(one.o.sym)}]:[]),
     ...(one?.o.kind==='text'?[{label:'Edit text',fn:()=>startTextEdit(null,{lid:one.lid,id:one.id})}]:[]),
+    {label:'∞ Edit across frames',disabled:!one,fn:()=>{mobileClosePanel();$('#across').click();}},
     ...(one?[{label:'⊕ Attachment Point',fn:()=>{mobileClosePanel();setTool('select');$('#attachPoint').click();}}]:[]),
     {label:'Copy objects',disabled:!S.sel.length,fn:copySel},{label:'Paste objects',disabled:!S.clipboard.length,fn:()=>pasteClip()},
     {label:'Duplicate',disabled:!S.sel.length,fn:duplicateSel},{label:'Delete selected',disabled:!S.sel.length,fn:deleteSel},
