@@ -26,6 +26,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   console.log('PASS compact layers, add, lower, raise, rename and collapse');
   await p.reload();await p.waitForSelector('#mobileToolsToggle');
   await p.setViewportSize({width:844,height:390});
+  await p.setViewportSize({width:375,height:545});
+  await p.evaluate(()=>{
+    const {S,C}=M,d=C.mkDoc(),l=d.layers[0],make=x=>C.mkPath([C.rectContour(60,40,0)],{fill:'#7755ff'},{x,y:180});
+    const hat=make(200);l.kfs[0].objs=[hat,make(360)];
+    M.loadDoc(d);M.setTool('select');M.fitView();S.sel=[{lid:l.id,id:hat.id}];M.refreshAll();
+  });
+  const tapAttach=s=>p.locator(s).tap({timeout:2200});
+  await tapAttach('#mobilePropsToggle');await tapAttach('#mobileAttach');
+  await tapAttach('#mFoot .primary');
+  assert.equal(await p.locator('#attachPoint').getAttribute('aria-pressed'),'true');
+  await tapAttach('#mobileEsc');
+  assert.equal(await p.locator('#attachPoint').getAttribute('aria-pressed'),'false');
+  assert.equal(await p.evaluate(()=>M.S.sel.length),1);
+  await tapAttach('#mobilePropsToggle');await tapAttach('#mobileAttach');
+  await tapAttach('#mFoot .primary');
+  const nodeXY=await p.evaluate(()=>M.w2s(330,160));
+  await p.touchscreen.tap(...nodeXY);
+  await p.locator('#attachOffset').waitFor({state:'visible',timeout:2000});
+  await tapAttach('#mFoot button:first-child');
+  console.log('PASS mobile object attachment, Esc, retry and touch node selection');
+  await p.reload();await p.waitForSelector('#mobileToolsToggle');
+  await p.setViewportSize({width:844,height:390});
   const samples=await p.evaluate(()=>{
     const C=M.C, o=C.mkPath([C.rectContour(40,40,0)],{fill:'#ff0000'});
     o.t.x=o.t.y=50;

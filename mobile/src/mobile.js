@@ -630,3 +630,20 @@ function mobileLayerRows(){
 }
 new MutationObserver(mobileLayerRows).observe($('#tlLayers'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
 mobileLayerRows();
+
+// Route the touch shortcut through the editor's existing Escape handlers.
+const mobileEsc=mobileButton('mobileEsc','Esc',()=>{
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+},$('#stagewrap'));
+mobileEsc.title='Cancel current action';
+const attachmentToggle=$('#attachPoint');
+new MutationObserver(()=>{
+  const picking=attachmentToggle.getAttribute('aria-pressed')==='true';
+  mobileEsc.classList.toggle('picking',picking);
+  if(picking)toast('Tap a highlighted node or tap Esc to cancel.');
+}).observe(attachmentToggle,{attributes:true,attributeFilter:['aria-pressed']});
+const objectAttach=mobileButton('mobileAttach','⊕ Attachment Point',()=>{
+  mobileClosePanel();setTool('select');attachmentToggle.click();
+},$('#pane-obj'));
+objectAttach.className='btn';
+$('#across').after(objectAttach);

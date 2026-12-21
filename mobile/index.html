@@ -733,6 +733,14 @@ body.oskyn-mobile #onionPop {
 body.oskyn-mobile #mobilePinFrame { width:100%; margin:6px 0; }
 body.oskyn-mobile #pOnionOpt { order:-1; min-width:44px; }
 
+#mobileEsc {
+  position:absolute; top:calc(8px + env(safe-area-inset-top)); left:calc(2px + env(safe-area-inset-left));
+  width:40px; height:44px; padding:0; z-index:46; border:1px solid var(--line); border-radius:8px;
+  background:var(--panel); color:var(--fg); font-size:12px; font-weight:700;
+}
+#mobileEsc.picking { background:var(--accent); color:white; }
+#mobileAttach { width:100%; min-height:44px; margin-bottom:8px; font-weight:600; }
+
 </style>
 <script>
 /*!
@@ -16502,6 +16510,23 @@ function mobileLayerRows(){
 }
 new MutationObserver(mobileLayerRows).observe($('#tlLayers'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
 mobileLayerRows();
+
+// Route the touch shortcut through the editor's existing Escape handlers.
+const mobileEsc=mobileButton('mobileEsc','Esc',()=>{
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+},$('#stagewrap'));
+mobileEsc.title='Cancel current action';
+const attachmentToggle=$('#attachPoint');
+new MutationObserver(()=>{
+  const picking=attachmentToggle.getAttribute('aria-pressed')==='true';
+  mobileEsc.classList.toggle('picking',picking);
+  if(picking)toast('Tap a highlighted node or tap Esc to cancel.');
+}).observe(attachmentToggle,{attributes:true,attributeFilter:['aria-pressed']});
+const objectAttach=mobileButton('mobileAttach','⊕ Attachment Point',()=>{
+  mobileClosePanel();setTool('select');attachmentToggle.click();
+},$('#pane-obj'));
+objectAttach.className='btn';
+$('#across').after(objectAttach);
 
 })();
 </script>
