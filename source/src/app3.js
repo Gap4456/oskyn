@@ -3541,7 +3541,28 @@ function alignTargets() {
   for (const s of sels) { const o = findEditable(s.lid, s.id); const b = o && worldBounds(o); if (b) out.push({ o, b }); }
   return out;
 }
+function centreByPivot(){
+  const selected=selEval().filter(s=>!getLayer(s.lid)?.locked);
+  if(selected.length<2)return toast('Select at least two unlocked objects.');
+  // Resolve the back pivot before editing, even if it is on a tween.
+  const ordered=layers().flatMap(l=>C.evalLayerObjs(l,S.frame)
+    .map(o=>selected.find(s=>s.lid===l.id&&s.id===o.id)).filter(Boolean));
+  if(ordered.length<2)return;
+  const [back,...rest]=ordered;
+  const anchor=o=>mapply(matOf(o.t),...getPivot(o));
+  const [x,y]=anchor(back.o);
+  pushUndo();
+  for(const lid of new Set(rest.map(s=>s.lid)))C.ensureEditable(getLayer(lid),S.frame);
+  for(const s of rest){
+    const o=findEditable(s.lid,s.id);
+    if(!o)continue;
+    const [px,py]=anchor(o);
+    o.t.x+=x-px;o.t.y+=y-py;
+  }
+  commit();
+}
 function alignSel(mode) {
+  if(mode==='backpivot')return centreByPivot();
   const n = selEval().length;
   if (!n) { toast('Select something to align.'); return; }
   pushUndo();
@@ -3586,7 +3607,7 @@ function bindAlign() {
   $$('[data-dist]').forEach((b) => b.addEventListener('click', () => distribute(b.dataset.dist)));
 }
 function refreshAlignUI(n) {
-  $$('[data-al]').forEach((b) => { b.disabled = b.dataset.al==='backcenter'?n<2:!n; });
+  $$('[data-al]').forEach((b) => { b.disabled = ['backcenter','backpivot'].includes(b.dataset.al)?n<2:!n; });
   $$('[data-dist]').forEach((b) => { b.disabled = n < 3; });
   $('#alignInfo').textContent = n ? n + (n === 1 ? ' object' : ' objects') : 'select objects';
 }

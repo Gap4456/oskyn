@@ -786,7 +786,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div class="sec">
       <h3>Align <em id="alignInfo"></em></h3>
       <label class="chk" style="display:flex;gap:6px;margin:0 0 8px;align-items:center"><input type="checkbox" id="alignStage" checked> To stage</label>
-      <div class="mini" style="margin-bottom:8px"><button data-al="backcenter" title="Keep the backmost selected object fixed and centre the others on it">Centre on back object</button></div>
+      <div class="mini" style="margin-bottom:8px"><button data-al="backcenter" title="Keep the backmost selected object fixed and centre the others on it">Centre on back object</button><button data-al="backpivot" title="Keep the back object fixed and align the selected pivots to its pivot">Centre by pivot</button></div>
       <div class="mini"><button data-al="left">Left</button><button data-al="hcenter">Centre</button><button data-al="right">Right</button><button data-al="top">Top</button><button data-al="vcenter">Middle</button><button data-al="bottom">Bottom</button></div>
       <div class="mini" style="margin-top:6px"><button data-dist="h" title="Needs 3 or more objects">Distribute ↔</button><button data-dist="v" title="Needs 3 or more objects">Distribute ↕</button></div>
       <p class="hint" style="margin:6px 0 0">With several objects selected and “To stage” off, they align to each other.</p>
@@ -15039,7 +15039,28 @@ function alignTargets() {
   for (const s of sels) { const o = findEditable(s.lid, s.id); const b = o && worldBounds(o); if (b) out.push({ o, b }); }
   return out;
 }
+function centreByPivot(){
+  const selected=selEval().filter(s=>!getLayer(s.lid)?.locked);
+  if(selected.length<2)return toast('Select at least two unlocked objects.');
+  // Resolve the back pivot before editing, even if it is on a tween.
+  const ordered=layers().flatMap(l=>C.evalLayerObjs(l,S.frame)
+    .map(o=>selected.find(s=>s.lid===l.id&&s.id===o.id)).filter(Boolean));
+  if(ordered.length<2)return;
+  const [back,...rest]=ordered;
+  const anchor=o=>mapply(matOf(o.t),...getPivot(o));
+  const [x,y]=anchor(back.o);
+  pushUndo();
+  for(const lid of new Set(rest.map(s=>s.lid)))C.ensureEditable(getLayer(lid),S.frame);
+  for(const s of rest){
+    const o=findEditable(s.lid,s.id);
+    if(!o)continue;
+    const [px,py]=anchor(o);
+    o.t.x+=x-px;o.t.y+=y-py;
+  }
+  commit();
+}
 function alignSel(mode) {
+  if(mode==='backpivot')return centreByPivot();
   const n = selEval().length;
   if (!n) { toast('Select something to align.'); return; }
   pushUndo();
@@ -15084,7 +15105,7 @@ function bindAlign() {
   $$('[data-dist]').forEach((b) => b.addEventListener('click', () => distribute(b.dataset.dist)));
 }
 function refreshAlignUI(n) {
-  $$('[data-al]').forEach((b) => { b.disabled = b.dataset.al==='backcenter'?n<2:!n; });
+  $$('[data-al]').forEach((b) => { b.disabled = ['backcenter','backpivot'].includes(b.dataset.al)?n<2:!n; });
   $$('[data-dist]').forEach((b) => { b.disabled = n < 3; });
   $('#alignInfo').textContent = n ? n + (n === 1 ? ' object' : ' objects') : 'select objects';
 }
