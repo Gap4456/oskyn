@@ -20,7 +20,78 @@ function keepPlayheadVisible(reserve = 0) {
   if (x - tlScroll.scrollLeft < lw + 8) tlScroll.scrollLeft = Math.max(0, x - lw - 8);
   else if (x + CW * (1 + reserve) > tlScroll.scrollLeft + tlScroll.clientWidth) tlScroll.scrollLeft = x + CW * (1 + reserve) - tlScroll.clientWidth + 8;
 }
-function selectLayer(id, fromStage) {
+// Timeline layer selection is separate from stage objects and frame ranges.
+let pickedLayers=new Set(),layerAnchor=null;
+function paintLayerPick(){
+  for(const row of $$('#tlLayers .lrow')){
+    row.classList.toggle('picked',pickedLayers.size>1&&pickedLayers.has(getLayer(row.dataset.id)));
+  }
+}
+function pickLayerRow(l,e){
+  const ls=layers(),toggle=e.ctrlKey||e.metaKey;
+  const anchor=ls.includes(layerAnchor)?layerAnchor:curLayer();
+  if(!pickedLayers.size&&anchor)pickedLayers.add(anchor);
+  if(e.shiftKey&&anchor){
+    const a=ls.indexOf(anchor),b=ls.indexOf(l);
+    if(!toggle)pickedLayers.clear();
+    for(const item of ls.slice(Math.min(a,b),Math.max(a,b)+1))pickedLayers.add(item);
+    layerAnchor=anchor;
+  }else{
+    if(!toggle)pickedLayers.clear();
+    if(toggle&&pickedLayers.has(l)&&pickedLayers.size>1)pickedLayers.delete(l);
+    else pickedLayers.add(l);
+    layerAnchor=l;
+  }
+  S.fsel=null;
+  selectLayer((pickedLayers.has(l)?l:[...pickedLayers].at(-1)).id,false,true);
+  paintLayerPick();
+}
+function packLayerDialog(chosen){
+  const doc=S.doc,ls=layers(),top=ls.indexOf(chosen.at(-1)),selected=new Set(chosen);
+  if(S.playing||REC.armed)return toast('Stop playback and recording first.');
+  for(let i=0;i<ls.length-1;i++){
+    if(ls[i].masked&&selected.has(ls[i])!==selected.has(ls[i+1]))
+      return toast('Select the mask and all its masked layers together.');
+  }
+  const owners=new Map();
+  for(const l of ls)for(const k of l.kfs)for(const o of k.objs)owners.set(o.id,l);
+  for(const l of ls)for(const k of l.kfs)for(const o of k.objs){
+    for(const link of [o.bind,o.sbind,...(o.nodePins||[])]){
+      if(link&&owners.has(link.to)&&selected.has(l)!==selected.has(owners.get(link.to)))
+        return toast('Include the linked rig and artwork layers together.');
+    }
+  }
+  const gaps=top-ls.indexOf(chosen[0])+1!==chosen.length;
+  const body=openModal('Convert to animated symbol',
+    '<label>Symbol name <input id="packName" maxlength="80" style="width:100%"></label>'+
+    '<p>'+chosen.length+' layers · '+doc.frames+' frames · One key on frame 1</p>'+
+    (gaps?'<p>Separate layers will be combined at the frontmost selected layer. This can change stacking order.</p>':'')+
+    (chosen.some(l=>l.kfs.some(k=>k.script||k.sound))?'<p>Frame scripts and sounds move inside the symbol. Check playback after conversion.</p>':'')+
+    '<label>Playback <select id="packMode"><option value="loop">Loop</option><option value="once">Play once</option><option value="single">Single frame</option></select></label>'+
+    '<p id="packError" role="alert"></p>',
+    [{label:'Cancel'},{label:'Convert',primary:true,keep:true,fn:()=>{
+      const name=input.value.trim();
+      if(!name||name in doc.lib){$('#packError').textContent='Enter a unique symbol name.';return;}
+      if(doc!==S.doc||ls!==layers()||chosen.some(l=>!ls.includes(l)))return closeModal();
+      const clip={id:uid(),kind:'clip',sym:name,mc:false,mode:$('#packMode').value,first:0,pv:[0,0],op:1,t:C.newT()};
+      const outer=C.mkLayer(name);outer.kfs[0].objs=[clip];
+      pushUndo();
+      doc.lib[name]={frames:doc.frames,layers:chosen};
+      // Preserve local coordinates, including motion paths, rigs and pivots.
+      ls.splice(top,1,outer);
+      for(let i=top-1;i>=0;i--)if(selected.has(ls[i]))ls.splice(i,1);
+      pickedLayers.clear();layerAnchor=null;S.layerId=outer.id;S.fsel=null;
+      S.sel=[{lid:outer.id,id:clip.id}];S.nodeSel=null;S.multiNodeRefs=[];
+      closeModal();refreshAll();renderLibrary(true);
+      toast('Created '+name+'. Double-click the symbol to edit its layers.');
+    }}]);
+  const input=body.querySelector('#packName'),base=chosen.length===1?chosen[0].name:'Animation';
+  let name=base,n=2;
+  while(name in doc.lib)name=base+' '+n++;
+  input.value=name;input.focus();input.select();
+}
+function selectLayer(id, fromStage, keepPick) {
+  if(!keepPick&&pickedLayers.size){pickedLayers.clear();layerAnchor=null;paintLayerPick();}
   if(!fromStage&&S.tool==='camera')setTool('select');
   if (S.layerId !== id) {
     S.layerId = id;
@@ -62,6 +133,7 @@ function buildLayerList() {
   const box = $('#tlLayers');
   box.textContent = '';
   const ls = layers();
+  if(!pickedLayers.has(curLayer())||[...pickedLayers].some(l=>!ls.includes(l))){pickedLayers.clear();layerAnchor=null;}
   for (let i = ls.length - 1; i >= 0; i--) {
     const l = ls[i];
     const row = document.createElement('div');
@@ -74,12 +146,24 @@ function buildLayerList() {
     const vis = row.querySelector('.vis'), lck = row.querySelector('.lck');
     vis.innerHTML = l.visible ? EYE : EYE_OFF; vis.classList.toggle('on', l.visible);
     lck.innerHTML = l.locked ? LOCK : UNLOCK; lck.classList.toggle('on', l.locked);
-    row.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || e.target.tagName === 'INPUT') return; selectLayer(l.id); });
+    row.title='Ctrl-click to toggle · Shift-click for a range · Right-click to convert to symbol';
+    row.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button,input'))return;
+      pickLayerRow(l,e);
+    });
+    row.addEventListener('contextmenu',e=>{
+      if(e.target.closest('button,input'))return;
+      e.preventDefault();
+      if(!pickedLayers.has(l))pickLayerRow(l,{});
+      const chosen=layers().filter(item=>pickedLayers.has(item));
+      showMenu(null,[{label:chosen.length===1?'Convert layer to symbol':'Convert '+chosen.length+' layers to symbol',fn:()=>packLayerDialog(chosen)}],{x:e.clientX,y:e.clientY});
+    });
     vis.addEventListener('click', () => { pushUndo(); l.visible = !l.visible; if (!l.visible) pruneSel(); buildLayerList(); commit(); });
     lck.addEventListener('click', () => { pushUndo(); l.locked = !l.locked; buildLayerList(); commit(); });
     nm.addEventListener('dblclick', () => renameLayer(l, nm));
     box.appendChild(row);
   }
+  paintLayerPick();
   refreshAllLayerButtons();
 }
 function renameLayer(l, el) {

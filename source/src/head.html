@@ -188,7 +188,9 @@ body.screen-pick-fallback,body.screen-pick-fallback * { cursor:crosshair !import
 .lrow.mask .lname::after { content: ' ◐'; color: var(--accent); }
 .lrow.masked { padding-left: 20px; } .lrow.masked .lname::before { content: '⌞ '; color: var(--mut); }
 .lrow { height: 26px; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-bottom: 1px solid var(--line2); cursor: default; }
-.lrow.cur { background: var(--accent-soft); }
+.lrow.cur, .lrow.picked { background: var(--accent-soft); }
+.lrow.picked { box-shadow:inset 3px 0 var(--accent); font-weight:600; }
+.lrow.picked.cur { outline:1px solid var(--accent); outline-offset:-1px; }
 .lrow .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; padding: 0 4px; }
 .lrow input { height: 22px; font-family: var(--f-ui); }
 .lrow .ib { width: 22px; height: 22px; border: 0; background: none; border-radius: 4px; display: grid; place-items: center; color: var(--mut); flex: none; }
