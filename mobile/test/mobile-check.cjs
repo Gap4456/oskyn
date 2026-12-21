@@ -112,7 +112,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   for(const key of ['Control','Shift']){await revealTool('#mobileMod'+key);await p.locator('#mobileMod'+key).tap();}await p.getByRole('button',{name:'Close Tools panel',exact:true}).tap();
   await p.setViewportSize({width:600,height:390});await p.waitForTimeout(100);
   // Hold a thick frame cell: show the original operations without needing right-click.
-  await p.locator('#mobileTimelineToggle').tap();const cell=await p.locator('#tlCells').boundingBox();await touch('touchStart',[[cell.x+20,cell.y+22,1]]);await p.waitForTimeout(650);await touch('touchEnd',[]);assert(await p.getByRole('menuitem',{name:'Copy Frames',exact:true}).isVisible());assert(await p.getByRole('menuitem',{name:'Paste Frames',exact:true}).isVisible());await p.keyboard.press('Escape');
+  await p.locator('#mobileTimelineToggle').tap();const cell=await p.locator('#tlCells').boundingBox();await p.evaluate(()=>M.setFrame(3));await touch('touchStart',[[cell.x+20,cell.y+22,1]]);await p.waitForTimeout(650);await touch('touchEnd',[]);assert(await p.getByRole('menuitem',{name:'Copy Frames',exact:true}).isVisible());assert(await p.getByRole('menuitem',{name:'Paste Frames',exact:true}).isVisible());await p.getByRole('menuitem',{name:'Light as onion skin'}).tap({timeout:3000});
+  assert(await p.evaluate(()=>M.S.frame===3 && M.S.onion.on && M.S.doc.onionFrames.includes(Math.floor(20/M.CW))));
+  await touch('touchStart',[[cell.x+20,cell.y+22,1]]);await p.waitForTimeout(650);await touch('touchEnd',[]);
+  await p.getByRole('menuitem',{name:'Remove onion skin references'}).tap({timeout:3000});
+  assert(await p.evaluate(()=>M.S.frame===3 && !M.S.doc.onionFrames.length));
   const frameBox=await p.locator('#tlScroll').boundingBox(),barBox=await p.locator('.tl-bar').boundingBox();
   await stroke([frameBox.x+frameBox.width-70,cell.y+22],[frameBox.x+160,cell.y+22],30);await p.waitForTimeout(900);
   assert(await p.locator('#tlScroll').evaluate(e=>e.scrollLeft)>0);assert.equal(await p.locator('.tl-bar').evaluate(e=>e.scrollLeft),0);assert(await p.locator('#mobilePanel-timeline').isVisible());

@@ -446,8 +446,19 @@ for(const canvas of [tlC,tlRuler])for(const type of ['pointerdown','pointermove'
 },{capture:true,passive:true});
 function mobileFrameMenu(e){
   keyFocus=null;keyArrows.hidden=true;
-  const c=cellAt(e,tlC),l=layers().slice().reverse()[c.row];if(!l)return;selectLayer(l.id);setFrame(c.f);
-  showMenu(null,[{label:'Copy Frames',disabled:l.locked,fn:()=>copySelectedFrames(l,c.f)},{label:'Cut Selected Frames',disabled:l.locked,fn:()=>cutSelectedFrames(l,c.f)},{label:'Paste Frames',disabled:l.locked||!copiedFrames,fn:()=>pasteSelectedFrames(l,c.f)},{label:'Clear Selected Frames',disabled:l.locked,fn:()=>clearSelectedFrames(l,c.f)},'-',...['frame','key','blank','rmframe','clearkey','motion','shape','notween'].map((kind,i)=>({label:['Insert frame','Insert keyframe','Insert blank keyframe','Remove selected frames','Clear keyframe','Create motion tween','Create shape tween','Remove tween'][i],disabled:l.locked,fn:()=>frameAction(kind)}))],{x:e.clientX,y:e.clientY});
+  const c=cellAt(e,tlC),l=layers().slice().reverse()[c.row];if(!l)return;
+  const saved={frame:S.frame,layer:S.layerId,sel:S.sel.map(q=>({...q})),range:S.fsel&&{...S.fsel}};
+  const {a,b}=onionRange(l,c.f);
+  function reference(remove){
+    setFrame(saved.frame);selectLayer(saved.layer,true);
+    S.sel=saved.sel;S.fsel=saved.range;pruneSel();refreshProps();invalidate();
+    onionPinFrames(l,c.f,remove);
+  }
+  selectLayer(l.id);setFrame(c.f);
+  showMenu(null,[{label:'Copy Frames',disabled:l.locked,fn:()=>copySelectedFrames(l,c.f)},{label:'Cut Selected Frames',disabled:l.locked,fn:()=>cutSelectedFrames(l,c.f)},{label:'Paste Frames',disabled:l.locked||!copiedFrames,fn:()=>pasteSelectedFrames(l,c.f)},{label:'Clear Selected Frames',disabled:l.locked,fn:()=>clearSelectedFrames(l,c.f)},'-',
+    {label:'Light as onion skin',fn:()=>reference(false)},
+    {label:'Remove onion skin references',disabled:!onionPins().some(f=>f>=a&&f<=b),fn:()=>reference(true)},
+    '-',...['frame','key','blank','rmframe','clearkey','motion','shape','notween'].map((kind,i)=>({label:['Insert frame','Insert keyframe','Insert blank keyframe','Remove selected frames','Clear keyframe','Create motion tween','Create shape tween','Remove tween'][i],disabled:l.locked,fn:()=>frameAction(kind)}))],{x:e.clientX,y:e.clientY});
 }
 const mobileTailGrip=document.createElement('div');mobileTailGrip.id='mobileTailGrip';mobileTailGrip.tabIndex=0;mobileTailGrip.setAttribute('role','slider');mobileTailGrip.setAttribute('aria-label','Animation end frame');mobileTailGrip.title='Drag to change animation length';$('.tl-inner').appendChild(mobileTailGrip);
 function mobileSyncTail(){
@@ -555,7 +566,7 @@ onionPinsUI=function(){
   const pop=$('#onionPop');
   if(!pop)return;
   const hint=pop.querySelector('#opPins .hint');
-  if(hint)hint.textContent='Select a frame in Timeline, then light it here. Up to 10 references.';
+  if(hint)hint.textContent='Hold a frame in Timeline and choose Light as onion skin. Up to 10 references.';
   let btn=$('#mobilePinFrame');
   if(!btn){
     btn=document.createElement('button');
