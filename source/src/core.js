@@ -2238,18 +2238,58 @@ function onionOutline(ctx,path,opt){
   for(const [color,width,alpha] of [['#ffffff',4,1.4],['#111111',2.5,1.7],[opt.tint?.c||'#6554c0',1.2,2.2]]){ctx.strokeStyle=rgba(color,Math.min(.85,a*alpha));ctx.lineWidth=w*width;ctx.stroke(outline);}
   ctx.restore();
 }
+// Approximate Gaussian blur with three sliding box passes per axis.
+// Work in premultiplied RGBA so transparent edges keep their colour.
+function blurLayerPixels(ctx, w, h, sigma) {
+  const img = ctx.getImageData(0, 0, w, h), data = img.data;
+  const v = sigma * sigma, r = Math.floor(Math.sqrt(v + .25) - .5);
+  // Fractional outer samples match the requested variance even at 0.5 px.
+  const edge = (2*r+1)*(v-r*(r+1))/(6*(r+1)**2-2*v);
+  const norm = 1/(2*r+1+2*edge), pad = r+1;
+  let a = new Float32Array(Math.max(w,h)+2*pad), b = new Float32Array(a.length);
+  function axis(lines, length, step, stride, vertical) {
+    for (let line=0; line<lines; line++) {
+      for (let channel=0; channel<4; channel++) {
+        const start = line*stride+channel;
+        for (let i=0, j=start; i<length; i++, j+=step)
+          a[pad+i] = vertical || channel===3 ? data[j] : data[j]*data[j-channel+3]/255;
+        for (let pass=0; pass<3; pass++) {
+          let sum=0;
+          for (let i=pad; i<=pad+r; i++) sum+=a[i];
+          for (let i=pad; i<pad+length; i++) {
+            b[i]=(sum+edge*(a[i-pad]+a[i+pad]))*norm;
+            sum+=a[i+pad]-a[i-r];
+          }
+          const tmp=a; a=b; b=tmp;
+        }
+        for (let i=0, j=start; i<length; i++, j+=step) data[j]=a[pad+i];
+      }
+    }
+  }
+  axis(h,w,4,4*w,false);
+  a.fill(0); b.fill(0);
+  axis(w,h,4*w,4,true);
+  for (let j=0; j<data.length; j+=4) {
+    if (!data[j+3]) continue;
+    const k=255/data[j+3];
+    data[j]*=k; data[j+1]*=k; data[j+2]*=k;
+  }
+  ctx.putImageData(img,0,0);
+}
 function drawObjRaw(ctx, o, opt, noOp) {
   opt = opt || {};
   ctx.save();
   const blur = Math.max(0, Math.min(30, Number(o.blur) || 0));
   // KROGAN V1.1: render gradient paths into a transparent object-sized layer first.
   // Blurring the finished layer (not the giant gradient fillRect) preserves soft outer edges.
-  if (blur > 0 && o.kind === 'path' && o.fill && o.grad && 'filter' in ctx) {
+  const fallback = blur > 0 && !('filter' in ctx);
+  const gradient = o.kind === 'path' && o.fill && o.grad;
+  if (fallback || (blur > 0 && gradient)) {
     const r = deviceRect(ctx, o, opt.strokeBase);
     if (r && r.w > 0 && r.h > 0) {
       const T = ctx.getTransform();
       const scale = Math.max(Math.hypot(T.a, T.b), Math.hypot(T.c, T.d), 1);
-      const radius = blur * scale;
+      const radius = gradient ? blur * scale : blur;
       const pad = Math.ceil(radius * 3 + 4);
       const x = Math.floor(r.x - pad), y = Math.floor(r.y - pad);
       const w = Math.ceil(r.w + pad * 2), h = Math.ceil(r.h + pad * 2);
@@ -2262,8 +2302,15 @@ function drawObjRaw(ctx, o, opt, noOp) {
           lc.setTransform(T.a, T.b, T.c, T.d, T.e - x, T.f - y);
           drawObjRaw(lc, Object.assign({}, o, { blur: 0 }), opt, noOp);
           ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.filter = 'blur(' + radius + 'px)';
+          if (fallback) {
+            try { blurLayerPixels(lc, w, h, radius); }
+            catch (err) {
+              // Cross-origin bitmaps may prohibit pixel reads. Keep the object visible.
+              if (err.name !== 'SecurityError') throw err;
+            }
+          } else ctx.filter = 'blur(' + radius + 'px)';
           ctx.drawImage(layer, x, y);
+          if (fallback) layer.width = 0;
           ctx.restore();
           return;
         }

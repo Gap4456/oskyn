@@ -6,6 +6,26 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  try{
   const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://mobile.test/',r=>r.fulfill({contentType:'text/html',body:html}));await p.goto('https://mobile.test/');await p.waitForSelector('#mobileToolsToggle');
+  const samples=await p.evaluate(()=>{
+    const C=M.C, o=C.mkPath([C.rectContour(40,40,0)],{fill:'#ff0000'});
+    o.t.x=o.t.y=50;
+    function sample(blur){
+      const ctx=document.createElement('canvas').getContext('2d');
+      C.drawObj(ctx,{...o,blur});
+      return [ [50,50],[72,50],[50,72] ].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data));
+    }
+    const proto=CanvasRenderingContext2D.prototype, desc=Object.getOwnPropertyDescriptor(proto,'filter');
+    const native=sample(6);
+    try {delete proto.filter; return {native,soft:sample(6),sharp:sample(0)};}
+    finally {if(desc)Object.defineProperty(proto,'filter',desc);}
+  });
+  assert.equal(samples.sharp[1][3],0);
+  assert.equal(samples.soft[0][3],255);
+  for(const i of [1,2]){
+    assert(samples.soft[i][0]>250 && samples.soft[i][3]>0);
+    assert(Math.abs(samples.soft[i][3]-samples.native[i][3])<10);
+  }
+  console.log('PASS mobile blur without Canvas filter, both axes and transparent edges');
   const cdp=await context.newCDPSession(p),touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y,id])=>({x,y,id,radiusX:4,radiusY:4,force:.5}))});
   async function center(selector){const b=await p.locator(selector).boundingBox();return [b.x+b.width/2,b.y+b.height/2];}
   async function stroke(a,b,delay=100){await touch('touchStart',[[...a,1]]);if(delay)await p.waitForTimeout(delay);await touch('touchMove',[[...b,1]]);await touch('touchEnd',[]);}
