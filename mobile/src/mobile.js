@@ -59,7 +59,7 @@ function mobilePanel(id,label,content,width,side){
     expand.onclick=()=>{
       const full=box.classList.toggle('expanded');
       expand.setAttribute('aria-pressed',String(full));expand.innerHTML=icon(full);
-      mobilePlacePanel(state);
+      mobilePlacePanel(state);syncKeyArrows();
     };
     head.insertBefore(expand,reset);
   }else mobilePanelGesture(state,head);
@@ -88,7 +88,7 @@ function mobilePlacePanel(p,reset=false){
   p.left=clamp(p.left,4+safe.left,Math.max(4+safe.left,W-safe.right-p.box.offsetWidth-4));p.top=clamp(p.top,4+safe.top,Math.max(4+safe.top,H-safe.bottom-p.box.offsetHeight-4));p.box.style.left=p.left+'px';p.box.style.top=p.top+'px';
   mobileApplyPanel(p);
 }
-function mobileClosePanel(){for(const p of Object.values(mobile.panels))p.box.hidden=true;mobile.panel=null;for(const b of document.querySelectorAll('[data-mobile-panel]'))b.setAttribute('aria-expanded','false');}
+function mobileClosePanel(){finishKeyHold();keyFocus=null;keyArrows.hidden=true;for(const p of Object.values(mobile.panels))p.box.hidden=true;mobile.panel=null;for(const b of document.querySelectorAll('[data-mobile-panel]'))b.setAttribute('aria-expanded','false');}
 function mobileOpenPanel(id){
   if(mobile.panel===id){mobileClosePanel();return;}
   mobileClosePanel();toggleProjectMenu(false);const p=mobile.panels[id];p.box.hidden=false;mobile.panel=id;mobilePlacePanel(p,id==='tools');const b=document.querySelector('[data-mobile-panel="'+id+'"]');if(b)b.setAttribute('aria-expanded','true');
@@ -342,6 +342,68 @@ document.addEventListener('pointercancel',e=>{mobile.blocked.delete(e.pointerId)
 
 /* Native touch scrolling owns swipes; only a stationary tap selects a frame.
    Long press retains the shared frame actions, without starting a key drag. */
+// Anchor the pair on the ruler so other layer cells remain tappable.
+const keyArrows=document.createElement('div');
+keyArrows.id='mobileKeyArrows';keyArrows.hidden=true;
+const timelineBox=mobile.panels.timeline.box;
+timelineBox.appendChild(keyArrows);
+let keyFocus=null,keyHold=null;
+function focusedKey(){
+  const f=keyFocus;
+  return f&&!timelineBox.hidden&&!S.playing&&!REC.armed&&!S.fsel&&f.layer===curLayer()&&
+    !f.layer.locked&&S.frame===f.key.f&&C.kfAt(f.layer,S.frame)===f.key?f:null;
+}
+function canStepKey(f,dir){
+  const to=f.key.f+dir;
+  return to>0&&to<S.doc.frames&&!C.kfAt(f.layer,to);
+}
+function syncKeyArrows(){
+  const f=focusedKey();
+  if(!f){keyArrows.hidden=true;keyFocus=null;return;}
+  const box=timelineBox.getBoundingClientRect(),r=tlR.getBoundingClientRect(),scroll=tlScroll.getBoundingClientRect();
+  const x=r.left+(f.key.f+.5)*CW,left=scroll.left+$('#tlLayers').offsetWidth;
+  keyArrows.hidden=x<left||x>scroll.right;
+  keyArrows.style.left=(clamp(x-65,left,scroll.right-130)-box.left-1)+'px';
+  keyArrows.style.top=(r.top-box.top-3)+'px';
+  keyArrows.querySelector('output').textContent=fnum(f.key.f);
+  for(const b of keyArrows.querySelectorAll('button'))b.setAttribute('aria-disabled',String(!canStepKey(f,+b.dataset.dir)));
+}
+function stepKey(hold){
+  const f=focusedKey();
+  if(!f||f!==hold.focus||!canStepKey(f,hold.dir))return false;
+  if(!hold.changed)pushUndo();
+  C.moveKeyframe(f.layer,f.key.f,f.key.f+hold.dir);
+  hold.changed=true;
+  setFrame(f.key.f);syncKeyArrows();
+  return true;
+}
+function finishKeyHold(e){
+  if(!keyHold||(e?.pointerId!=null&&e.pointerId!==keyHold.id))return;
+  const h=keyHold;keyHold=null;clearTimeout(h.timer);
+  if(h.changed)commit();
+}
+for(const dir of [-1,1]){
+  const b=document.createElement('button');b.type='button';b.dataset.dir=dir;
+  b.textContent=dir<0?'◀':'▶';b.setAttribute('aria-label','Move keyframe '+(dir<0?'left':'right'));
+  if(dir===1)keyArrows.appendChild(document.createElement('output'));
+  keyArrows.appendChild(b);
+  b.addEventListener('pointerdown',e=>{
+    if(e.button!==0||keyHold)return;
+    e.preventDefault();e.stopPropagation();b.setPointerCapture(e.pointerId);
+    const h=keyHold={focus:focusedKey(),dir,id:e.pointerId};
+    function repeat(){if(keyHold===h&&stepKey(h))h.timer=setTimeout(repeat,150);}
+    if(stepKey(h))h.timer=setTimeout(repeat,450);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,finishKeyHold);
+  b.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    e.preventDefault();if(!keyHold&&stepKey({focus:focusedKey(),dir}))commit();
+  });
+}
+window.addEventListener('blur',finishKeyHold);
+tlScroll.addEventListener('scroll',syncKeyArrows,{passive:true});
+const drawMobileTimeline=drawTimeline;
+drawTimeline=()=>{drawMobileTimeline();if(keyFocus)syncKeyArrows();};
 let mobileFrameHold=null;
 function mobileSelectFrame(e,canvas){
   if(S.playing)stopPlay();
@@ -350,7 +412,10 @@ function mobileSelectFrame(e,canvas){
     const all=canvas===tlRuler,from=S.fsel&&S.fsel.all===all&&(all||S.fsel.lid===l?.id)?S.fsel.anchor:S.frame;
     S.fsel={a:Math.min(from,c.f),b:Math.max(from,c.f),anchor:from,all,...(!all&&l?{lid:l.id}:{})};
   }else S.fsel=null;
-  if(l)selectLayer(l.id);setFrame(c.f);drawTimeline();
+  if(l)selectLayer(l.id);setFrame(c.f);
+  const key=l&&c.f>0&&!S.fsel&&C.kfAt(l,c.f);
+  keyFocus=key?{layer:l,key}:null;
+  drawTimeline();syncKeyArrows();
 }
 for(const canvas of [tlC,tlRuler])for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])canvas.addEventListener(type,e=>{
   if(e.pointerType!=='touch')return;e.stopImmediatePropagation();
@@ -365,6 +430,7 @@ for(const canvas of [tlC,tlRuler])for(const type of ['pointerdown','pointermove'
   }
 },{capture:true,passive:true});
 function mobileFrameMenu(e){
+  keyFocus=null;keyArrows.hidden=true;
   const c=cellAt(e,tlC),l=layers().slice().reverse()[c.row];if(!l)return;selectLayer(l.id);setFrame(c.f);
   showMenu(null,[{label:'Copy Frames',disabled:l.locked,fn:()=>copySelectedFrames(l,c.f)},{label:'Cut Selected Frames',disabled:l.locked,fn:()=>cutSelectedFrames(l,c.f)},{label:'Paste Frames',disabled:l.locked||!copiedFrames,fn:()=>pasteSelectedFrames(l,c.f)},{label:'Clear Selected Frames',disabled:l.locked,fn:()=>clearSelectedFrames(l,c.f)},'-',...['frame','key','blank','rmframe','clearkey','motion','shape','notween'].map((kind,i)=>({label:['Insert frame','Insert keyframe','Insert blank keyframe','Remove selected frames','Clear keyframe','Create motion tween','Create shape tween','Remove tween'][i],disabled:l.locked,fn:()=>frameAction(kind)}))],{x:e.clientX,y:e.clientY});
 }

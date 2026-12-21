@@ -145,6 +145,22 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await p.touchscreen.tap(360,180);await p.waitForTimeout(100);
   }
   console.log('PASS Select rotation by touch from both handles and Undo');
+  await p.evaluate(()=>{
+    const d=M.C.mkDoc(),l=d.layers[0];l.kfs.push(M.C.mkKf(2,[]),M.C.mkKf(6,[]));M.loadDoc(d);
+  });
+  await p.locator('#mobileTimelineToggle').tap();
+  const keyBox=await p.locator('#tlCells').boundingBox();
+  await p.touchscreen.tap(keyBox.x+100,keyBox.y+22);
+  const keyFrames=()=>p.evaluate(()=>M.S.doc.layers[0].kfs.map(k=>k.f));
+  const arrows=p.locator('#mobileKeyArrows');
+  await arrows.waitFor({state:'visible',timeout:2000});
+  await arrows.locator('button').first().tap();assert.deepEqual(await keyFrames(),[0,1,6]);
+  const right=await center('#mobileKeyArrows button:last-child');
+  await touch('touchStart',[[...right,1]]);await p.waitForTimeout(1000);await touch('touchEnd',[]);
+  assert.deepEqual(await keyFrames(),[0,5,6]);
+  await p.locator('#bUndo').tap();assert.deepEqual(await keyFrames(),[0,1,6]);
+  await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
+  console.log('PASS key arrows step, hold, collision protection and single undo');
   // Resizing, focus, pan and project switches must not move toolbar handles outside the viewport.
   for(const [width,height] of [[390,844],[844,390],[320,568],[390,844]]){
     await p.setViewportSize({width,height});await p.waitForTimeout(90);

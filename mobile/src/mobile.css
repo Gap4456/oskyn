@@ -144,3 +144,7 @@ body.oskyn-mobile #starCountHUD > div { height:20px !important; }
 #mobilePanel-timeline .mobile-panel-head button { height:44px; min-width:46px; font-size:19px; }
 #mobilePanel-timeline.expanded { z-index:49; border-radius:0; }
 body.oskyn-mobile:has(#mobilePanel-timeline:not([hidden])) #starCountHUD { visibility:hidden; }
+#mobileKeyArrows:not([hidden]) { position:absolute; z-index:12; display:flex; align-items:center; background:var(--panel); color:var(--fg); border-radius:11px; box-shadow:0 2px 9px #0004; }
+#mobileKeyArrows button { width:44px; height:44px; padding:0; border:0; border-radius:11px; background:var(--accent); color:var(--accent-fg,#fff); touch-action:none; }
+#mobileKeyArrows button[aria-disabled=true] { opacity:.35; }
+#mobileKeyArrows output { width:42px; text-align:center; font:bold 13px monospace; }
