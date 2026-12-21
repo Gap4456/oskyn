@@ -698,6 +698,11 @@ body.oskyn-mobile:has(#mobilePanel-tools:not([hidden])) #starCountHUD { visibili
 @media(max-width:350px){ #mobileTop button { font-size:10px; } }
 body.oskyn-mobile #starCountHUD input { font-size:16px; }
 body.oskyn-mobile #starCountHUD > div { height:20px !important; }
+#mobilePanel-timeline .mobile-panel-head { min-height:44px; }
+#mobilePanel-timeline .mobile-panel-head strong { font-size:14px; }
+#mobilePanel-timeline .mobile-panel-head button { height:44px; min-width:46px; font-size:19px; }
+#mobilePanel-timeline.expanded { z-index:49; border-radius:0; }
+body.oskyn-mobile:has(#mobilePanel-timeline:not([hidden])) #starCountHUD { visibility:hidden; }
 
 </style>
 <script>
@@ -15655,7 +15660,18 @@ function mobilePanel(id,label,content,width,side){
   box.appendChild(body);$('#stagewrap').appendChild(box);
   const state={id,box,head,viewport,inner,width,side,z:1,x:0,y:0,left:null,top:null};mobile.panels[id]=state;
   reset.addEventListener('click',()=>{viewport.scrollTo(0,0);if(id==='timeline'){$('#tlScroll').scrollTo(0,0);content.querySelector('.tl-bar').scrollTo(0,0);}});
-  mobilePanelGesture(state,head);
+  if(id==='timeline'){
+    const expand=document.createElement('button');
+    expand.type='button';const icon=full=>'<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:middle"><path fill="none" stroke="currentColor" stroke-width="2" d="'+(full?'M3 9H9V3M15 3V9H21M3 15H9V21M15 21V15H21':'M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15')+'"/></svg>';
+    expand.innerHTML=icon(false);expand.setAttribute('aria-label','Full screen timeline');
+    expand.setAttribute('aria-pressed','false');
+    expand.onclick=()=>{
+      const full=box.classList.toggle('expanded');
+      expand.setAttribute('aria-pressed',String(full));expand.innerHTML=icon(full);
+      mobilePlacePanel(state);
+    };
+    head.insertBefore(expand,reset);
+  }else mobilePanelGesture(state,head);
   return state;
 }
 function mobileApplyPanel(p){
@@ -15664,8 +15680,20 @@ function mobileApplyPanel(p){
 function mobileSafe(){const style=getComputedStyle(document.documentElement);return Object.fromEntries(['top','bottom','left','right'].map(k=>[k,parseFloat(style.getPropertyValue('--mobile-safe-'+k))||0]));}
 function mobilePlacePanel(p,reset=false){
   const safe=mobileSafe(),W=stageW,H=stageH,safeTop=(mobileCommands.hidden?58:106)+safe.top,safeBottom=76+safe.bottom;
-  p.box.style.width=Math.min(p.width,W-safe.left-safe.right-24)+'px';p.box.style.height=(p.side==='bottom'?Math.min(Math.max(240,H*.48),H-safeTop-safeBottom):Math.max(110,H-safeTop-safeBottom))+'px';
-  if(reset||p.left===null){p.left=p.side==='right'?W-safe.right-p.box.offsetWidth-12:p.side==='center'?safe.left+(W-safe.left-safe.right-p.box.offsetWidth)/2:p.side==='bottom'?(W-p.box.offsetWidth)/2:safe.left+12;p.top=p.side==='bottom'?H-p.box.offsetHeight-safeBottom:safeTop;}
+  const timeline=p.id==='timeline',full=timeline&&p.box.classList.contains('expanded');
+  const top=full?safe.top:safeTop,bottom=full?safe.bottom:safeBottom;
+  const available=W-safe.left-safe.right;
+  p.box.style.width=(timeline?available-(full?0:12):Math.min(p.width,available-24))+'px';
+  p.box.style.height=Math.max(110,H-top-bottom)+'px';
+  if(timeline){
+    p.box.style.left=safe.left+(available-p.box.offsetWidth)/2+'px';
+    p.box.style.top=top+'px';
+    return;
+  }
+  if(reset||p.left===null){
+    p.left=p.side==='right'?W-safe.right-p.box.offsetWidth-12:safe.left+(available-p.box.offsetWidth)/2;
+    p.top=safeTop;
+  }
   p.left=clamp(p.left,4+safe.left,Math.max(4+safe.left,W-safe.right-p.box.offsetWidth-4));p.top=clamp(p.top,4+safe.top,Math.max(4+safe.top,H-safe.bottom-p.box.offsetHeight-4));p.box.style.left=p.left+'px';p.box.style.top=p.top+'px';
   mobileApplyPanel(p);
 }

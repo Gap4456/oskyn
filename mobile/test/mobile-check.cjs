@@ -47,6 +47,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert(await p.locator('#mobilePanel-props').isVisible());assert.deepEqual(await p.evaluate(()=>M.S.view),view);
   await p.locator('#mobileTimelineToggle').tap();assert(await p.locator('#mobilePanel-timeline').isVisible());assert.equal(await p.locator('#mobilePanel-props').isVisible(),false);await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
   console.log('PASS visible Preview/Delete, Delete undo, native panel scrolling, one panel at a time');
+  await p.setViewportSize({width:375,height:545});await p.waitForTimeout(100);
+  await p.locator('#mobileTimelineToggle').tap();
+  const timelinePanel=p.locator('#mobilePanel-timeline'),wide=await timelinePanel.boundingBox();
+  assert(wide.width>=360&&wide.height>=400);
+  const expand=p.getByRole('button',{name:'Full screen timeline'});
+  await expand.tap();const full=await timelinePanel.boundingBox();
+  assert(full.width===375&&full.height===545);
+  await expand.tap();await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
+  await p.setViewportSize({width:844,height:390});await p.waitForTimeout(100);
+  console.log('PASS wide portrait timeline and full screen toggle');
   // Latched Shift survives closing Tools; its visual reminder never catches input.
   await revealTool('#mobileModShift');await p.locator('#mobileModShift').tap();assert(await p.evaluate(()=>M.mobileKey('Shift')));await chooseTool('rect');assert(await p.locator('#mobileReminderShift').isVisible());assert.equal(await p.locator('#mobileReminders').evaluate(e=>getComputedStyle(e).pointerEvents),'none');
   await stroke([500,130],[580,175]);assert(await p.evaluate(()=>{const o=M.S.doc.layers[0].kfs[0].objs.at(-1),b=M.C.localBounds(o);return Math.abs((b.x1-b.x0)-(b.y1-b.y0))<1e-5;}));

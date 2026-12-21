@@ -139,3 +139,8 @@ body.oskyn-mobile:has(#mobilePanel-tools:not([hidden])) #starCountHUD { visibili
 @media(max-width:350px){ #mobileTop button { font-size:10px; } }
 body.oskyn-mobile #starCountHUD input { font-size:16px; }
 body.oskyn-mobile #starCountHUD > div { height:20px !important; }
+#mobilePanel-timeline .mobile-panel-head { min-height:44px; }
+#mobilePanel-timeline .mobile-panel-head strong { font-size:14px; }
+#mobilePanel-timeline .mobile-panel-head button { height:44px; min-width:46px; font-size:19px; }
+#mobilePanel-timeline.expanded { z-index:49; border-radius:0; }
+body.oskyn-mobile:has(#mobilePanel-timeline:not([hidden])) #starCountHUD { visibility:hidden; }
