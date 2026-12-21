@@ -961,6 +961,7 @@ function refreshProps() {
   if (!S.doc) return;
   skeletonPanel();
   const sels = selEval(), one = sels.length === 1 ? sels[0] : null, st = S.style;
+  $('#across').disabled=!one||!!layers().find(l=>l.id===one.lid)?.locked;
   const smart=smartSelection(sels);
   $('#bSmart').disabled=!smart.enabled;
   $('#bSmart').setAttribute('aria-pressed',String(!!smart.shared));

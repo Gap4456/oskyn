@@ -717,7 +717,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
     <div class="pane" role="tabpanel" id="pane-obj" data-pane="obj" aria-labelledby="tab-obj">
     <div class="sec">
-      <h3>Selection <em id="selInfo">none</em></h3>
+      <h3>Selection <button type="button" class="btn" id="across" title="Edit across frames" aria-label="Edit across frames" style="font-size:22px;line-height:1;padding:2px 9px" disabled>∞</button> <em id="selInfo">none</em></h3>
       <div id="smartPanel" hidden>
         <div class="row"><span>Σ Outline</span><div class="ctl">
           <input type="color" id="smartColor" aria-label="Smart Stroke colour">
@@ -11268,6 +11268,145 @@ const attachment=(()=>{
     if(!best)return toast('Click a highlighted node or press Esc.');
     const state=pick;cancel();dialog(state,best);
   },true);
+  // Match a single shape conservatively when copied keys have new IDs.
+  function styleMatcher(source){
+    const c=source.contours[0], ref=c&&profile(c);
+    if(!ref)return ()=>null;
+    const points=ref.samples(0,1);
+    const mids=new Set(c.nodes.map(n=>n.mid).filter(Boolean));
+    return objs=>{
+      const hits=[];
+      for(const o of objs){
+        if(o.kind!=='path'||o.deformFrame||o.contours.length!==source.contours.length)continue;
+        const t=o.contours[0];
+        if(!!t.closed!==!!c.closed)continue;
+        const p=profile(t);
+        if(!p)continue;
+        const shared=t.nodes.filter(n=>mids.has(n.mid)).length;
+        let error=Infinity;
+        for(const dir of [1,-1]){
+          const samples=p.samples(0,dir);
+          for(let offset=0;offset<(t.closed?16:1);offset++){
+            let sum=0;
+            points.forEach(([x,y],i)=>{
+              const q=samples[(i+offset)%16];
+              sum+=Math.hypot(x-q[0],y-q[1]);
+            });
+            error=Math.min(error,sum/16);
+          }
+        }
+        const stable=shared>=2&&shared>=mids.size*.6;
+        if(stable||error<.095)hits.push({o,score:stable?-1:error});
+      }
+      hits.sort((a,b)=>a.score-b.score);
+      return hits.length>1&&hits[1].score-hits[0].score<.035?null:hits[0]?.o;
+    };
+  }
+
+  $('#across').onclick=()=>{
+    const sel=singleSel(), layer=sel&&layers().find(l=>l.id===sel.lid);
+    if(!layer||layer.locked||S.playing||REC.live)return toast('Select one object on an unlocked layer and pause playback.');
+    const src=sel.o, path=src.kind==='path', doc=S.doc, range=fselInfo();
+    const [first,last]=range?.layers.includes(layer)?[range.a+1,range.b+1]:[1,doc.frames];
+    const fields=[
+      ...(path?[['fill','Fill'],['stroke','Stroke'],['sw','Stroke width',200,.1]]:[]),
+      ['op','Opacity (%)',100,1],['blur','Blur',30,.5]
+    ];
+    const value=(o,key)=>key==='op'?(o.op??1)*100:key==='sw'?o.sw??2:o[key]??0;
+    const frame=(id,n)=>'<input id="'+id+'" type="number" min="1" max="'+doc.frames+'" value="'+n+'" style="width:5em">';
+    const body=openModal('∞  Edit across frames',
+      '<div id="acForm" style="display:grid;gap:8px">'+
+      '<div style="display:flex;justify-content:space-between"><label>From '+frame('acFrom',first)+'</label><label>To '+frame('acTo',last)+'</label></div>'+
+      '<select aria-label="Apply mode" id="acMode"><option>Replace</option><option>Relative</option></select>'+
+      fields.map(([k,label,max,step])=>'<div style="display:grid;grid-template-columns:1fr minmax(0,45%);align-items:center;gap:6px"><label><input type="checkbox" id="use_'+k+'"> '+label+'</label>'+
+        '<input aria-label="'+label+'" style="width:100%;min-width:0;height:32px" id="ac_'+k+'" '+(max?'type="number" min="0" max="'+max+'" step="'+step+'"':'type="color"')+'></div>').join('')+
+      '<div class="hint" id="acNote"></div>'+
+      (path?'<label><input type="checkbox" id="acSmart"> Smart Match · compare contours</label>':'')+
+      '<div id="acCount" role="status"></div>'+
+      '<canvas id="acView" style="width:100%;height:130px;object-fit:contain;border-radius:5px;background:#888"></canvas>'+
+      '<label style="display:flex;align-items:center;gap:8px"><output id="acLabel"></output><input aria-label="Preview frame" style="flex:1;min-width:0" id="acFrame" type="range" min="1" max="'+doc.frames+'" value="'+(S.frame+1)+'"></label></div>',
+      [{label:'Cancel'},{label:'Apply',primary:true,keep:true,fn:()=>update(true)}]);
+    const apply=$('#mFoot .primary'), cache=new Map();
+    let match;
+    for(const [k,,max] of fields){
+      $('#ac_'+k).value=max?+value(src,k).toFixed(3):src[k]||S.style[k]||'#000000';
+    }
+    function update(commit){
+      const a=+$('#acFrom').value,b=+$('#acTo').value,relative=$('#acMode').value==='Relative';
+      const enabled=fields.filter(([k])=>$('#use_'+k).checked);
+      const invalid=![a,b].every(Number.isInteger)||a<1||b>doc.frames||a>b;
+      const bad=enabled.some(([k,,max])=>max&&(!$('#ac_'+k).value||Math.abs(+$('#ac_'+k).value)>max||(!relative&&+$('#ac_'+k).value<0)));
+      const targets=new Map();
+      let estimated=0,total=0;
+      if(!invalid)for(const key of layer.kfs){
+        if(key.f+1<a||key.f+1>b)continue;
+        total++;
+        let obj=key.objs.find(o=>o.id===sel.id&&o.kind===src.kind&&!o.deformFrame);
+        if(!obj&&path&&$('#acSmart').checked){
+          match??=styleMatcher(src);
+          if(!cache.has(key))cache.set(key,match(key.objs));
+          obj=cache.get(key);
+          if(obj)estimated++;
+        }
+        if(!obj)continue;
+        const patch={};
+        if(!bad)for(const [k,,max] of enabled){
+          const input=$('#ac_'+k).value;
+          if(max){
+            const n=Math.max(0,Math.min(max,+input+(relative?value(obj,k):0)));
+            patch[k]=k==='op'?n/100:n;
+          }else if(!relative){
+            patch[k]=input;
+            if(k==='fill'&&obj.grad){patch.kSavedGradient=obj.grad;patch.grad=null;}
+          }else if(obj[k]&&src[k]&&!(k==='fill'&&(obj.grad||src.grad))){
+            const base=C.hexToRgb(src[k]),goal=C.hexToRgb(input);
+            patch[k]='#'+C.hexToRgb(obj[k]).map((n,i)=>Math.min(255,Math.max(0,n+goal[i]-base[i])).toString(16).padStart(2,'0')).join('');
+          }
+        }
+        targets.set(key,{obj,patch});
+      }
+      const changes=[...targets.values()].filter(({obj,patch})=>Object.keys(patch).some(k=>patch[k]!==obj[k]));
+      $('#acCount').textContent=invalid?'Check the frame range.':bad?'Check the numeric values.':
+        targets.size+' / '+total+' keys matched · '+estimated+' smart · '+changes.length+' to change';
+      apply.disabled=!changes.length||invalid||bad;
+      if(commit){
+        if(apply.disabled||doc!==S.doc||layer.locked)return;
+        pushUndo();
+        for(const {obj,patch} of changes)Object.assign(obj,patch);
+        closeModal();refreshAll();toast('Updated '+changes.length+' keyframes.');
+        return;
+      }
+      const preview={...layer,kfs:layer.kfs.map(key=>{
+        const hit=targets.get(key);
+        return hit?{...key,objs:key.objs.map(o=>o===hit.obj?{...o,...hit.patch}:o)}:key;
+      })};
+      const canvas=$('#acView'),f=+$('#acFrame').value-1;
+      $('#acLabel').textContent='Frame '+(f+1);
+      canvas.width=600;canvas.height=260;
+      const ctx=canvas.getContext('2d'),z=Math.min(600/doc.w,260/doc.h);
+      ctx.setTransform(z,0,0,z,(600-doc.w*z)/2,(260-doc.h*z)/2);
+      ctx.fillStyle=doc.stageTransparent?checkerFill(ctx,z):doc.bg;
+      ctx.fillRect(0,0,doc.w,doc.h);
+      ctx.beginPath();ctx.rect(0,0,doc.w,doc.h);ctx.clip();
+      try {
+        C.drawUnits(ctx,C.evalDoc({...doc,layers:doc.layers.map(l=>l===layer?preview:l)},f),{});
+      } finally { C.setSkeletonScope(doc.layers); }
+    }
+    function mode(){
+      const rel=$('#acMode').value==='Relative';
+      for(const [k,,max] of fields)if(max){
+        const input=$('#ac_'+k);
+        input.min=rel?-max:0;input.value=rel?0:+value(src,k).toFixed(3);
+      }
+      $('#acNote').textContent=rel?'Enter signed changes. Solid colours shift by the RGB difference from the selected frame.':'Check a property or edit its value. Fill replaces gradients with a solid colour.';
+    }
+    body.querySelector('#acForm').oninput=e=>{
+      if(e.target.id==='acMode')mode();
+      if(e.target.id.startsWith('ac_'))$('#use_'+e.target.id.slice(3)).checked=true;
+      update(false);
+    };
+    mode();update(false);
+  };
   return {draw};
 })();
 const tlC = $('#tlCells'), tlR = $('#tlRuler'), tctx = tlC.getContext('2d'), rctx = tlR.getContext('2d');
@@ -12233,6 +12372,7 @@ function refreshProps() {
   if (!S.doc) return;
   skeletonPanel();
   const sels = selEval(), one = sels.length === 1 ? sels[0] : null, st = S.style;
+  $('#across').disabled=!one||!!layers().find(l=>l.id===one.lid)?.locked;
   const smart=smartSelection(sels);
   $('#bSmart').disabled=!smart.enabled;
   $('#bSmart').setAttribute('aria-pressed',String(!!smart.shared));
