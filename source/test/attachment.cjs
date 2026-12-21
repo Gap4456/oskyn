@@ -18,9 +18,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   const n=bird.contours[0].nodes[0];return w2s(n.x+200,n.y+180);
  });
  const keys=()=>p.evaluate(()=>T.curLayer().kfs.map(k=>[k.f,k.tween,k.objs.length,k.objs[1]?.t.x,k.objs[1]?.t.y]));
+ await p.click('#attachPoint');
+ await p.check('#attachStatic');await p.click('#mFoot .primary');
+ assert.deepEqual(await keys(),[[0,'shape',2,190,130],[5,'motion',2,190,130],[10,'none',2,190,130]]);
+ await p.evaluate(()=>T.undo());
  const before=await keys();
  const attach=async()=>{
-  await p.click('#attachPoint');await p.click('#stage',{position:{x:node[0],y:node[1]}});
+  await p.click('#attachPoint');await p.click('#mFoot .primary');await p.click('#stage',{position:{x:node[0],y:node[1]}});
   await p.waitForSelector('#attachCount');console.log(await p.innerText('#attachCount'));
  };
  await attach();await p.click('#mFoot .primary');
@@ -106,7 +110,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
    })];
    T.S.sel=[{lid:l.id,id:a.objs[1].id}];T.refreshAll();
  });
- await p.click('#attachPoint');
+ await p.click('#attachPoint');await p.click('#mFoot .primary');
  const elapsed=await p.evaluate(([x,y])=>{
    const stage=document.querySelector('#stage'),r=stage.getBoundingClientRect(),start=performance.now();
    stage.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+x,clientY:r.top+y,bubbles:true}));

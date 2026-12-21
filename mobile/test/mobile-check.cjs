@@ -161,6 +161,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await p.locator('#bUndo').tap();assert.deepEqual(await keyFrames(),[0,1,6]);
   await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
   console.log('PASS key arrows step, hold, collision protection and single undo');
+  await p.setViewportSize({width:375,height:545});await p.waitForTimeout(100);
+  await p.evaluate(()=>{
+    const d=M.C.mkDoc(),l=d.layers[0],o=M.C.mkPath([M.C.rectContour(60,40,0)],{fill:'#7755ff'},{x:140,y:100});
+    l.kfs=[M.C.mkKf(0,[]),M.C.mkKf(4,[o]),M.C.mkKf(9,[])];
+    M.loadDoc(d);M.setTool('select');M.setFrame(4);M.S.sel=[{lid:l.id,id:o.id}];M.refreshAll();
+  });
+  await p.locator('#mobileEdit').tap();
+  await p.getByRole('menuitem',{name:/Attachment Point/}).tap({timeout:2500});
+  assert(await p.locator('#attachStatic').isChecked({timeout:2000}));
+  await p.locator('#mFoot .primary').tap({timeout:2000});
+  assert.deepEqual(await p.evaluate(()=>M.S.doc.layers[0].kfs.map(k=>k.objs.map(o=>o.t.x))),[[140],[140],[140]]);
+  await p.locator('#bUndo').tap();
+  assert.deepEqual(await p.evaluate(()=>M.S.doc.layers[0].kfs.map(k=>k.objs.length)),[0,1,0]);
+  console.log('PASS mobile Static from a middle key without target nodes, one Undo');
   // Resizing, focus, pan and project switches must not move toolbar handles outside the viewport.
   for(const [width,height] of [[390,844],[844,390],[320,568],[390,844]]){
     await p.setViewportSize({width,height});await p.waitForTimeout(90);

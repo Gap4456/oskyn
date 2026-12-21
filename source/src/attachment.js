@@ -52,7 +52,7 @@ const attachment=(()=>{
       getLayer(pick.layer.id)===pick.layer&&!pick.layer.locked&&pick.layer.visible&&
       singleSel()?.id===pick.source.id&&!S.playing&&!REC.armed;
   }
-  function bound(o){return o.skel||o.rig||o.skin||o.bind||o.sbind||o.deformFrame;}
+  function bound(o){return o.nodePins?.length||o.skel||o.rig||o.skin||o.bind||o.sbind||o.deformFrame;}
   function pivot(o){return mapply(matOf(o.t),...getPivot(o));}
   function begin(){
     if(pick)return cancel();
@@ -72,10 +72,13 @@ const attachment=(()=>{
         }));
       }
     }
-    if(!points.length)return toast('No other visible vector nodes in this frame.');
-    pick={layer,source,points,doc:S.doc,frame:S.frame};
+    dialog({layer,source,points,doc:S.doc,frame:S.frame},null);
+  }
+  function choosePoint(state){
+    closeModal();
+    pick=state;
     button.setAttribute('aria-pressed','true');
-    toast('Click a highlighted vector node · Esc to cancel');invalidate();
+    toast('Select a highlighted node · ⊕ to cancel');invalidate();
   }
   function draw(){
     if(!pick)return;
@@ -214,15 +217,57 @@ const attachment=(()=>{
     const from=useRange?range.a:frame,to=useRange?range.b:S.doc.frames-1;
     const field=(id,value)=>'<input type="number" id="'+id+'" min="1" max="'+S.doc.frames+'" value="'+(value+1)+'">';
     const body=openModal('Attachment Point',
-      '<div class="grid2"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
-      '<label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
+      '<label class="chk"><input type="checkbox" id="attachStatic" '+(!state.points.length?'checked disabled':'')+'> Static (no nodes)</label>'+
+      '<p class="hint" id="attachHint"></p>'+
+      '<div class="grid2" id="attachRange"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
+      '<div id="attachTracking"><label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
       '<p class="hint">Off snaps the pivot directly to the node.</p>'+
       '<label class="chk"><input type="checkbox" checked id="attachSmart"> Smart tracking</label>'+
-      '<p class="hint">Match contours when node IDs change. Ambiguous matches are skipped.</p>'+
+      '<p class="hint">Match contours when node IDs change. Ambiguous matches are skipped.</p></div>'+
       '<p class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
       [{label:'Cancel'},{label:'Apply',primary:true,keep:true,fn:()=>plan(true)}]);
+    const fixed=$('#attachStatic'),action=$('#mFoot .primary');
+    const start=$('#attachFrom');
+    let nodeStart=from+1,staticStart=useRange?from+1:1;
+    if(fixed.checked)start.value=staticStart;
+    fixed.addEventListener('change',()=>{
+      if(fixed.checked){nodeStart=start.value;start.value=staticStart;}
+      else {staticStart=start.value;start.value=nodeStart;}
+      plan(false);
+    });
     function plan(apply){
+      const waiting=!fixed.checked&&!point;
+      $('#attachRange').hidden=waiting;
+      $('#attachRange').style.display=waiting?'none':'';
+      $('#attachTracking').hidden=fixed.checked||waiting;
+      action.textContent=waiting?'Choose node':'Apply';
+      $('#attachHint').textContent=fixed.checked?'Copy this pose in place across existing keys. The original stays in place.':
+        waiting?'Choose a vector node to follow, or check Static to use the same pose without a node.':'The pivot follows the selected node.';
+      if(waiting){
+        action.disabled=false;$('#attachCount').textContent='';
+        if(apply)choosePoint(state);
+        return;
+      }
       const a=$('#attachFrom').valueAsNumber-1,b=$('#attachTo').valueAsNumber-1;
+      if(fixed.checked){
+        const validRange=Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&a<=b&&b<S.doc.frames;
+        const targets=validRange?layer.kfs.filter(k=>k.f>=a&&k.f<=b&&k.f!==frame).map(k=>({k,index:k.objs.findIndex(o=>o.id===source.id)})):[];
+        const existing=targets.filter(t=>t.index>=0);
+        const blocked=existing.some(({k,index})=>bound(k.objs[index])||k.objs[index].kind!==source.kind);
+        const status=$('#attachCount');
+        status.style.color=blocked||existing.length?'#d67921':'';
+        status.textContent=!validRange?'Check the frame range.':blocked?'Range contains incompatible bindings.':
+          targets.length+' other keys · '+(targets.length-existing.length)+' new copies'+(existing.length?' · Replace '+existing.length+' existing poses of this object':'');
+        action.disabled=blocked||!targets.length;
+        if(!apply||action.disabled)return;
+        pushUndo();
+        for(const {k,index} of targets){
+          const copy=clone(source);
+          if(index<0)k.objs.push(copy);else k.objs[index]=copy;
+        }
+        closeModal();commit();toast('Static pose applied to '+targets.length+' other keys.');
+        return;
+      }
       const changes=[];
       const skipped=[];let estimated=0;
       const offset=pivot(source).map((v,i)=>$('#attachOffset').checked?v-point.xy[i]:0);
@@ -270,7 +315,8 @@ const attachment=(()=>{
       }
       closeModal();commit();toast('Placed on '+changes.length+' keys · Free to edit');
     }
-    body.addEventListener('input',()=>plan(false));plan(false);
+    for(const input of body.querySelectorAll('input'))if(input!==fixed)input.addEventListener('input',()=>plan(false));
+    plan(false);
   }
   button.addEventListener('click',begin);
   window.addEventListener('keydown',e=>{

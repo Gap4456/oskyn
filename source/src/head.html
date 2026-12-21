@@ -141,6 +141,9 @@ svg { display: block; }
 .row > span { color: var(--mut); font-size: 12px; }
 .row .ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+#attachRange label { grid-template-columns:auto minmax(0,1fr); }
+#attachRange input { width:100%; min-width:0; }
+body.oskyn-mobile #mBody:has(#attachStatic) .chk { min-height:40px; font-size:15px; }
 .doc-onion-counts.grid2 label { grid-template-columns: minmax(0,1fr); gap:4px; }
 .grid2 label { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 4px; color: var(--mut); font-size: 12px; }
 input[type=number], input[type=text], select { width: 100%; min-width: 0; height: 26px; padding: 0 6px; background: var(--cell); border: 1px solid var(--line); border-radius: 4px; font-family: var(--f-mono); font-size: 12px; }
