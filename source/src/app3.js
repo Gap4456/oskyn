@@ -56,6 +56,8 @@ function packLayerDialog(chosen){
   const owners=new Map();
   for(const l of ls)for(const k of l.kfs)for(const o of k.objs)owners.set(o.id,l);
   for(const l of ls)for(const k of l.kfs)for(const o of k.objs){
+    if(o.followNode&&selected.has(l)!==selected.has(getLayer(o.followNode.layer)))
+      return toast('Include the follower and its target layer together.');
     for(const link of [o.bind,o.sbind,...(o.nodePins||[])]){
       if(link&&owners.has(link.to)&&selected.has(l)!==selected.has(owners.get(link.to)))
         return toast('Include the linked rig and artwork layers together.');

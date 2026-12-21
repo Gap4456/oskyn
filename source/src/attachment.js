@@ -65,7 +65,7 @@ const attachment=(()=>{
         const next=chain.concat(id);
         o.children.forEach((child,i)=>visit(child,m,next,i,root));
       }else if(o.kind==='path'){
-        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
+        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentIds:chain.concat(id),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
       }
     }
     objects.forEach((o,i)=>{if(o.id!==exclude)visit(o,null,[],i);});
@@ -87,7 +87,7 @@ const attachment=(()=>{
       for(const o of attachmentPaths(visible,l===layer?source.id:null).reverse()){
         const m=pathMatrix(o),center=centerOf(o);
         o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>{
-          points.push({center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
+          points.push({ids:o._attachmentIds||[o.id],center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
         }));
       }
     }
@@ -233,22 +233,37 @@ const attachment=(()=>{
     const useRange=range?.layers.includes(layer);
     const from=useRange?range.a:frame,to=useRange?range.b:S.doc.frames-1;
     const field=(id,value)=>'<input type="number" id="'+id+'" min="1" max="'+S.doc.frames+'" value="'+(value+1)+'">';
+    const cross=point&&point.layer!==layer;
+    const end=(layer.kfs.find(k=>k.f>frame)?.f??S.doc.frames)-1;
+    const autoFollow=cross&&end>=to&&end>frame;
     const body=openModal('Attachment Point',
       '<label class="chk"><input type="checkbox" id="attachStatic" '+(!state.points.length?'checked disabled':'')+'> Static (no nodes)</label>'+
       '<p class="hint" id="attachHint"></p>'+
       '<div class="grid2" id="attachRange"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
       '<div id="attachTracking"><label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
       '<p class="hint">Off snaps the pivot directly to the node.</p>'+
+      (cross?'<label class="chk"><input type="checkbox" id="attachFollow" '+(autoFollow?'checked':'')+'> Follow node every frame</label>':'')+
       '<label class="chk"><input type="checkbox" id="attachOrbit"> Orbit around target pivot</label>'+
       '<div id="orbitControls" hidden><label class="chk"><input type="checkbox" id="orbitSpin"> Rotate object with orbit</label>'+
       '<label>Extra rotation <output id="orbitDegrees"></output><input type="range" style="width:100%" min="-720" max="720" step="5" value="0" id="orbitAngle"></label>'+
       '<p class="hint" id="orbitInfo"></p></div>'+
       '<label class="chk"><input type="checkbox" checked id="attachSmart"> Smart tracking</label>'+
       '<p class="hint">Match contours when node IDs change. Ambiguous matches are skipped.</p></div>'+
-      '<p class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
+      '<p id="attachKeyHint" class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
       [{label:'Cancel'},{label:'Apply',primary:true,keep:true,fn:()=>plan(true)}]);
     const fixed=$('#attachStatic'),action=$('#mFoot .primary');
     const start=$('#attachFrom');
+    const follow=$('#attachFollow');
+    if(follow){
+      follow.oninput=()=>{if(follow.checked)$('#attachOrbit').checked=false;};
+      $('#attachOrbit').oninput=()=>{if($('#attachOrbit').checked)follow.checked=false;};
+    }
+    if(source.followNode&&!point){
+      const detach=document.createElement('button');
+      detach.className='btn';detach.textContent='Detach from node';
+      detach.onclick=()=>{pushUndo();delete source.followNode;closeModal();commit();};
+      body.prepend(detach);
+    }
     let nodeStart=from+1,staticStart=useRange?from+1:1;
     if(fixed.checked)start.value=staticStart;
     fixed.addEventListener('change',()=>{
@@ -258,6 +273,11 @@ const attachment=(()=>{
     });
     function plan(apply){
       const waiting=!fixed.checked&&!point;
+      const live=follow?.checked&&!fixed.checked;
+      $('#attachKeyHint').hidden=!!live;
+      $('#attachSmart').closest('label').hidden=!!live;
+      $('#attachSmart').closest('label').nextElementSibling.hidden=!!live;
+      $('#attachCount').style.color='';
       $('#attachRange').hidden=waiting;
       $('#attachRange').style.display=waiting?'none':'';
       $('#attachTracking').hidden=fixed.checked||waiting;
@@ -283,11 +303,24 @@ const attachment=(()=>{
         if(!apply||action.disabled)return;
         pushUndo();
         for(const {k,index} of targets){
-          const copy=clone(source);delete copy.orbitTween;
+          const copy=clone(source);delete copy.orbitTween;delete copy.followNode;
           if(index<0)k.objs.push(copy);else k.objs[index]=copy;
         }
         closeModal();commit();toast('Static pose applied to '+targets.length+' other keys.');
         return;
+      }
+      if(live){
+        $('#orbitControls').hidden=true;
+        $('#attachHint').textContent='Follow the other layer’s tween while keeping this object upright. No extra keys.';
+        const lo=Math.max(a,frame),hi=Math.min(b,end);
+        const valid=Number.isInteger(lo)&&Number.isInteger(hi)&&lo<=hi&&a>=0&&b<S.doc.frames;
+        action.disabled=!valid;
+        $('#attachCount').textContent=valid?'Follow frames '+(lo+1)+'–'+(hi+1)+' · Stops at the next key on this layer.':'Choose frames within this key.';
+        if(!valid||!apply)return;
+        const [x,y]=$('#attachOffset').checked?point.xy:pivot(source);
+        pushUndo();
+        source.followNode={layer:point.layer.id,ids:point.ids,ci:point.ci,ni:point.ni,mid:point.mid,count:point.count,x,y,from:lo,to:hi};
+        closeModal();commit();return;
       }
       const changes=[];
       const skipped=[];let estimated=0;
@@ -367,7 +400,7 @@ const attachment=(()=>{
       pushUndo();
       for(const {k,old,x,y,r,arc} of changes){
         const obj=old||clone(source);
-        obj.t.x=x;obj.t.y=y;
+        delete obj.followNode;obj.t.x=x;obj.t.y=y;
         if(arc){obj.t.r=r;obj.pivot=getPivot(obj);obj.orbitTween=arc;}
         else delete obj.orbitTween;
         if(!old)k.objs.push(obj);

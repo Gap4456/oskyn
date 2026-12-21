@@ -1952,10 +1952,39 @@ function resolveMirrors(objs,layer,t){
     const result={...o};Object.defineProperties(result,{children:{value:children,enumerable:false,configurable:true},mask:{value:[mask],enumerable:false,configurable:true}});return result;
   });
 }
+// Follow a different layer's evaluated tween without inheriting its rotation.
+// Read raw poses to avoid recursion if two layers reference one another.
+function followLayerNodes(objs,layer,t,scope){
+  if(!scope||!objs.some(o=>o.followNode))return objs;
+  return objs.map(o=>{
+    const ref=o.followNode;
+    if(!ref||t<ref.from||t>ref.to||!Array.isArray(ref.ids))return o;
+    const target=scope.find(l=>l.id===ref.layer);
+    if(!target||target===layer)return o;
+    let items=evalLayerRaw(target,t),m,path;
+    for(const id of ref.ids){
+      path=items.find((item,i)=>(item.id??i)===id);
+      if(!path)return o;
+      m=m?mmul(m,matOf(path.t)):matOf(path.t);
+      items=path.children||[];
+    }
+    if(path?.kind!=='path')return o;
+    const contour=path.contours[ref.ci];
+    const node=(ref.mid&&path.contours.flatMap(c=>c.nodes).find(n=>n.mid===ref.mid))||
+      (contour?.nodes.length===ref.count&&contour.nodes[ref.ni]);
+    if(!node)return o;
+    const [x,y]=mapply(m,node.x,node.y);
+    // Preserve non-enumerable symbol clocks. A new key captures the displayed pose.
+    const pose=Object.defineProperties({},Object.getOwnPropertyDescriptors(o));
+    delete pose.followNode;
+    pose.t={...o.t,x:o.t.x+x-ref.x,y:o.t.y+y-ref.y};
+    return pose;
+  });
+}
 function evalLayerObjs(layer,t) {
   const cache=renderEvalCache,scope=skeletonScopes.get(layer),rows=cache?.get(layer);
   if(rows){const hit=rows.find(r=>r.t===t&&r.el===_ctxEl&&r.lib===_lib&&r.scope===scope);if(hit)return hit.objs;}
-  const el=_ctxEl,lib=_lib,objs=resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t);
+  const el=_ctxEl,lib=_lib,objs=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
   if(cache){const entry={t,el,lib,scope,objs};if(rows)rows.push(entry);else cache.set(layer,[entry]);}
   return objs;
 }
