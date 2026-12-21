@@ -33,18 +33,21 @@ body.mobile-right-handed #mobileQuick { left:auto; right:calc(12px + env(safe-ar
 .mobile-panel-body { display:flex; flex:1; min-height:0; }
 .mobile-panel-viewport { flex:1; min-width:0; min-height:0; overflow:auto; touch-action:pan-x pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; position:relative; }
 .mobile-panel-content { position:relative; transform:none; }
-#mobilePanel-tools .mobile-panel-content { width:90px; }
-#mobilePanel-tools.two-columns .mobile-panel-content { width:138px; }
-body.oskyn-mobile #tools { position:static; display:grid; grid-template-columns:44px; grid-auto-rows:auto; justify-content:center; align-content:start; gap:3px; padding:4px; width:100%; overflow:visible; border:0; }
-body.oskyn-mobile #mobilePanel-tools.two-columns #tools { grid-template-columns:repeat(2,44px); }
-body.oskyn-mobile #tools .tool { width:44px; height:44px; }
+#mobilePanel-tools .mobile-panel-content { width:100%; }
+#mobilePanel-tools .mobile-panel-head { min-height:46px; }
+#mobilePanel-tools .mobile-panel-head button { min-width:44px; height:44px; font-size:14px; }
+#mobilePanel-tools .mobile-panel-head strong { font-size:14px; }
+#mobilePanel-tools .mobile-panel-viewport { overflow-x:hidden; touch-action:pan-y; }
+body.oskyn-mobile #mobilePanel-tools #tools { position:static; display:grid; grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)); grid-auto-rows:auto; align-content:start; gap:5px; padding:8px; width:100%; height:auto; overflow:visible; border:0; }
+body.oskyn-mobile #mobilePanel-tools #tools .tool { width:100%; height:53px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border-radius:9px; border-color:var(--line); font-size:11px; line-height:13px; padding:0; touch-action:pan-y; }
+#mobilePanel-tools .tool > * { pointer-events:none; }
 body.oskyn-mobile #tools .tool svg { width:23px; height:23px; }
 body.oskyn-mobile #tools .tool kbd { display:none; }
-body.oskyn-mobile #tools .swatches { position:static; display:flex; gap:3px; width:auto; margin:2px 0; grid-column:1 / -1; }
-body.oskyn-mobile #tools .swatches input { position:static; width:36px; height:36px; }
-body.oskyn-mobile #kToolLayout { grid-column:1 / -1; font-size:11px; width:auto; min-height:36px; margin:0; }
-#mobileModifiers { display:flex; flex-direction:column; gap:3px; grid-column:1 / -1; }
-#mobileModifiers button { width:100%; padding:0 3px; min-height:40px; font-weight:600; font-size:13px; }
+body.oskyn-mobile #mobilePanel-tools #tools .swatches { position:static; display:flex; justify-content:center; gap:8px; width:100%; height:44px; margin:0; grid-column:1 / -1; }
+body.oskyn-mobile #mobilePanel-tools #tools .swatches input { position:static; width:46%; height:44px; }
+#mobileModifiers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; grid-column:1 / -1; }
+#mobileModifiers button { width:100%; padding:0 3px; min-height:44px; font-weight:600; font-size:13px; }
+#mobileModifiers #pRecord { grid-column:1/-1; }
 #mobileModifiers button[aria-pressed="true"] { background:color-mix(in srgb,var(--panel) 68%,#000); border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 #mobileModifiers #pRecord[aria-pressed="true"] { color:var(--danger); border-color:var(--danger); }
 #mobilePanel-props .mobile-panel-content { width:290px; }
@@ -123,3 +126,16 @@ body.oskyn-mobile .tl-inner { position:relative; }
 #mobileTailGrip { position:absolute; width:40px; z-index:6; touch-action:none; cursor:ew-resize; user-select:none; background-color:var(--cell); background-image:linear-gradient(90deg,transparent 17px,var(--fg) 17px,var(--fg) 19px,transparent 19px,transparent 22px,var(--fg) 22px,var(--fg) 24px,transparent 24px); border-radius:4px; }
 #mobileTailGrip:focus-visible { outline:2px solid var(--accent); }
 body.oskyn-mobile #prev .ph button { min-height:44px; }
+
+#mobileTop svg { display:none; }
+@media(max-width:510px){
+  #mobileTop button { display:grid; place-items:center; padding:0; font-size:12px; }
+  #mobileTop button span { display:none; }
+  #mobileTop svg { display:block; }
+  #mobileTop #mExport { flex:1.28; }
+}
+body.oskyn-mobile:has(#mobilePanel-tools:not([hidden])) #starCountHUD { visibility:hidden; }
+#mobileToolsToggle { width:42px; font-size:21px; }
+@media(max-width:350px){ #mobileTop button { font-size:10px; } }
+body.oskyn-mobile #starCountHUD input { font-size:16px; }
+body.oskyn-mobile #starCountHUD > div { height:20px !important; }

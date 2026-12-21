@@ -12,6 +12,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   async function at(x,y){return p.evaluate(([x,y])=>M.w2s(x,y),[x,y]);}
   async function revealTool(selector){if(!await p.locator('#mobilePanel-tools').isVisible())await p.locator('#mobileToolsToggle').tap();await p.locator(selector).evaluate(e=>e.scrollIntoView({block:'nearest'}));}
   async function chooseTool(id){await revealTool('[data-tool="'+id+'"]');await p.locator('[data-tool="'+id+'"]').tap();assert.equal(await p.evaluate(()=>M.S.tool),id);assert.equal(await p.locator('#mobilePanel-tools').isVisible(),false);}
+  await p.setViewportSize({width:375,height:545});await p.waitForTimeout(100);
+  await p.locator('#mobileToolsToggle').tap();
+  const palette=p.locator('#mobilePanel-tools'),bounds=await palette.boundingBox();
+  assert(Math.abs(bounds.x+bounds.width/2-187.5)<1);
+  assert.equal(await p.locator('#tools').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
+  assert(await p.locator('#tools .tool').evaluateAll(bs=>bs.every(b=>b.offsetWidth>=70&&b.offsetHeight>=44)));
+  const active=await p.evaluate(()=>M.S.tool);
+  await stroke(await center('[data-tool="line"]'),[180,125],60);await p.waitForTimeout(250);
+  assert(await palette.isVisible());assert.equal(await p.evaluate(()=>M.S.tool),active);
+  assert(await palette.locator('.mobile-panel-viewport').evaluate(e=>e.scrollTop>0));
+  await palette.getByRole('button',{name:'Scroll Tools to start'}).tap();
+  await palette.getByRole('button',{name:'Close Tools panel'}).tap();
+  await p.setViewportSize({width:844,height:390});await p.waitForTimeout(100);
+  console.log('PASS centered 3-column phone palette and touch swipe without tool activation');
   assert.equal(await p.evaluate(()=>M.CW),40);assert.equal(await p.evaluate(()=>M.RH),44);
   assert(await p.locator('#bUndo').isVisible());assert(await p.locator('#bRedo').isVisible());assert.equal(await p.locator('#mobilePanel-tools').isVisible(),false);
   await chooseTool('rect');await p.evaluate(()=>{M.S.view={z:1,px:100,py:50};M.S.autoFit=false;});await stroke([250,130],[330,190]);assert.equal(await p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs.length),1);assert.equal(await p.evaluate(()=>M.H.stack.length),1);
@@ -80,6 +94,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await p.setViewportSize({width:844,height:390});await p.waitForTimeout(100);
   await p.evaluate(()=>{M.loadDoc(M.C.mkDoc());M.S.view={z:1,px:0,py:0};M.S.autoFit=false;});
   await chooseTool('star');await stroke([240,140],[360,240]);
+  const hud=p.locator('#starCountHUD');
+  await hud.waitFor({state:'visible',timeout:2000});
+  const firstHud=await hud.boundingBox();assert(firstHud.x>360);
+  await p.evaluate(()=>{M.S.view.z=1.2;M.refreshAll();});await p.waitForTimeout(100);
+  assert((await hud.boundingBox()).x>firstHud.x);
+  await p.evaluate(()=>{M.S.view.z=1;M.S.view.px=400;M.refreshAll();});await p.waitForTimeout(100);
+  const otherHud=await hud.boundingBox();assert(otherHud.x+otherHud.width<640);
+  await p.evaluate(()=>{M.S.view.px=0;M.refreshAll();});await p.waitForTimeout(80);
+  console.log('PASS ray count follows the outer ring and switches sides');
   await stroke([300,150],[300,150],0);await p.waitForTimeout(70);await stroke([300,150],[300,150],0);
   assert.equal(await p.evaluate(()=>M.S.tool),'node');assert.equal(await p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs.length),1);assert(await p.evaluate(()=>!M.S.doc.layers[0].kfs[0].objs[0].star));
   await chooseTool('ellipse');await stroke([440,140],[560,240]);await stroke([480,190],[480,190],0);await p.waitForTimeout(70);await stroke([480,190],[480,190],0);
