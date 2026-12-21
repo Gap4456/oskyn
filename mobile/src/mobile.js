@@ -547,3 +547,25 @@ drawOverlay=ctx=>{
     ctx.beginPath();ctx.arc(0,0,7,.55,Math.PI*2-.45);ctx.lineTo(6,-8);ctx.moveTo(6,-3);ctx.lineTo(1,-3);ctx.stroke();ctx.restore();
   }
 };
+
+// Touch equivalent of the timeline's right-click reference command.
+const desktopPinsUI=onionPinsUI;
+onionPinsUI=function(){
+  desktopPinsUI();
+  const pop=$('#onionPop');
+  if(!pop)return;
+  const hint=pop.querySelector('#opPins .hint');
+  if(hint)hint.textContent='Select a frame in Timeline, then light it here. Up to 10 references.';
+  let btn=$('#mobilePinFrame');
+  if(!btn){
+    btn=document.createElement('button');
+    btn.id='mobilePinFrame';btn.type='button';btn.className='btn primary';
+    pop.querySelector('.op-t').after(btn);
+    btn.onclick=()=>onionPinFrames(curLayer(),S.frame);
+  }
+  const {a,b}=onionRange(curLayer(),S.frame);
+  const target=a===b?'Frame '+(a+1):'Frames '+(a+1)+'–'+(b+1);
+  btn.textContent='Light as onion skin · '+target;
+  btn.disabled=S.playing||REC.armed||!curLayer();
+  $('#opOff').textContent=S.onion.on?'Turn off':'Turn on';
+};

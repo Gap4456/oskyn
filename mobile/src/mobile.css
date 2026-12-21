@@ -148,3 +148,11 @@ body.oskyn-mobile:has(#mobilePanel-timeline:not([hidden])) #starCountHUD { visib
 #mobileKeyArrows button { width:44px; height:44px; padding:0; border:0; border-radius:11px; background:var(--accent); color:var(--accent-fg,#fff); touch-action:none; }
 #mobileKeyArrows button[aria-disabled=true] { opacity:.35; }
 #mobileKeyArrows output { width:42px; text-align:center; font:bold 13px monospace; }
+
+body.oskyn-mobile #onionPop {
+  position:fixed; left:50%!important; top:50%!important; bottom:auto!important;
+  transform:translate(-50%,-50%); z-index:100; width:min(340px,94vw);
+  box-sizing:border-box; overscroll-behavior:contain;
+}
+body.oskyn-mobile #mobilePinFrame { width:100%; margin:6px 0; }
+body.oskyn-mobile #pOnionOpt { order:-1; min-width:44px; }

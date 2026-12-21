@@ -74,6 +74,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const expand=p.getByRole('button',{name:'Full screen timeline'});
   await expand.tap();const full=await timelinePanel.boundingBox();
   assert(full.width===375&&full.height===545);
+  await p.locator('#pOnionOpt').tap({timeout:3000});
+  const pin=p.locator('#mobilePinFrame');
+  await pin.tap({timeout:3000});
+  assert(await p.evaluate(()=>M.S.onion.on && M.S.doc.onionFrames.includes(M.S.frame)));
+  await p.locator('#opPins .op-pin button').last().tap({timeout:3000});
+  assert(await p.evaluate(()=>!M.S.doc.onionFrames.length));
+  await p.locator('#opDone').tap({timeout:3000});
+  console.log('PASS touch onion reference pin and removal in fullscreen timeline');
   await expand.tap();await p.getByRole('button',{name:'Close Timeline panel',exact:true}).tap();
   await p.setViewportSize({width:844,height:390});await p.waitForTimeout(100);
   console.log('PASS wide portrait timeline and full screen toggle');
