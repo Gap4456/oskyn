@@ -2803,11 +2803,11 @@ const XFMT = [{ id: 'html', n: 'HTML5 player', d: '.html or .zip' }, { id: 'gif'
 const xDefaults = () => ({
   fmt: 'html', name: '',
   html: { loop: true, hidden: false, center: 'both', resp: 'none', fill: 'fit', controls: true, sound: true, bg: 'stage', pack: 'single' },
-  gif: { scale: 100, all: true, from: 1, to: 0, fps: 0, colors: 256, palette: 'global', dither: 'none', ditherAmt: 100, transp: false, matte: '#ffffff', loop: 'forever', loopN: 3 },
+  gif: { scripts: false, scale: 100, all: true, from: 1, to: 0, fps: 0, colors: 256, palette: 'global', dither: 'none', ditherAmt: 100, transp: false, matte: '#ffffff', loop: 'forever', loopN: 3 },
   img: { type: 'png', scale: 100, quality: 90, transp: false },
   sheet: { scale: 100, all: true, from: 1, to: 0, columns: 0, transp: true },
   seq: { type: 'png', scale: 100, quality: 90, transp: false, all: true, from: 1, to: 0, pad: 4 },
-  vid: { scale: 100, span: 'all', from: 1, to: 0, start: 0, dur: 0, format: 'webm', quality: 'high', alpha: false, repeat: 1 }
+  vid: { scripts: false, scale: 100, span: 'all', from: 1, to: 0, start: 0, dur: 0, format: 'webm', quality: 'high', alpha: false, repeat: 1 }
 });
 let XS = null;
 function loadXS() {
@@ -2845,6 +2845,7 @@ function xBodyHTML(f) {
     + fRow('Colours', fSel('gif.colors', [['256', '256'], ['128', '128'], ['64', '64'], ['32', '32'], ['16', '16'], ['8', '8'], ['4', '4'], ['2', '2']]))
     + fRow('Palette', fSel('gif.palette', [['global', 'Global (for Discord)'], ['frame', 'Per Frame']]))
     + fRow('Dither', fSel('gif.dither', [['none', 'None'], ['diffusion', 'Diffusion'], ['pattern', 'Pattern']]) + ' ' + fNum('gif.ditherAmt', 0, 100, 60) + ' %', '')
+    + fChk('gif.scripts', 'Respect timeline scripts', null, 'Run frame scripts as in Preview. Enable only for trusted projects.')
     + fChk('gif.transp', 'Transparency') + fRow('Matte', '<input type="color" data-s="gif.matte" aria-label="Matte colour"> <span class="hint" style="margin:0">edge colour blended into semi-transparent pixels</span>', 'gif.transp')
     + fRow('Looping', fSel('gif.loop', [['forever', 'Forever'], ['once', 'Play once'], ['count', 'Repeat…']]) + ' ' + fNum('gif.loopN', 2, 99, 56) + ' times', '')
     + '<p class="hint">GIF frame timing is in hundredths of a second, so playback speed is rounded.</p>';
@@ -2864,6 +2865,7 @@ function xBodyHTML(f) {
   if (!hasMR || !vopts.length) return '<p>This browser can’t record video. Try Chrome, Edge or Firefox.</p>';
   return fRow('Format', fSel('vid.format', vopts)) + fRow('Quality', fSel('vid.quality', [['low', 'Low (2 Mbps)'], ['medium', 'Medium (5 Mbps)'], ['high', 'High (10 Mbps)'], ['max', 'Maximum (20 Mbps)']]))
     + fSize()
+    + fChk('vid.scripts', 'Respect timeline scripts', null, 'Run frame scripts as in Preview. Enable only for trusted projects.')
     + fChk('vid.alpha', 'Ignore stage colour (alpha channel)', 'vid.format!=mp4', 'Works in Chrome and Edge with WebM')
     + fRow('Span', fSel('vid.span', [['all', 'Entire movie'], ['frames', 'Frame range'], ['time', 'Time']]))
     + fRow('Frames', fNum('vid.from', 1, 900, 64) + ' to ' + fNum('vid.to', 0, 900, 64) + ' <span class="hint" style="margin:0">(0 = last)</span>', 'vid.span=frames')
@@ -3065,7 +3067,70 @@ async function videoAudioMix(fps) {
   }catch(error){await dispose();throw error;}
 }
 
+// Run project scripts only in an opaque sandbox, just as in Preview.
+// A new player per pass starts with identical timeline and symbol clocks.
+async function exportPlayer(doc,w,h,transparent){
+  const frame=document.createElement('iframe'),channel=new MessageChannel();
+  frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  const stop=()=>{channel.port1.close();frame.remove();};
+  let last=-1;
+  function request(send){
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Scripted export timed out.')),30000);
+      channel.port1.onmessage=({data})=>{
+        clearTimeout(timer);
+        if(data.error)reject(Error(data.error));else resolve(data);
+      };
+      send();
+    });
+  }
+  function boot(){
+    window.addEventListener('message',async event=>{
+      const port=event.ports[0],{doc,w,h}=event.data;
+      const fail=e=>port.postMessage({error:String(e.message||e)});
+      try{
+        const canvas=document.createElement('canvas');
+        const player=FCRuntime.create(doc,canvas,{manual:true,dpr:w/doc.w,onURL:()=>{},onError:()=>{}});
+        canvas.width=w;canvas.height=h;
+        await FCCore.preloadImages();
+        player.start();
+        let current=0;
+        port.onmessage=({data:f})=>{
+          try{
+            while(current<f){player.advance(++current);}
+            player.render();
+            if(player.errors.length)throw Error(player.errors[0]);
+            const pixels=canvas.getContext('2d').getImageData(0,0,w,h);
+            port.postMessage(pixels,[pixels.data.buffer]);
+          }catch(e){fail(e);}
+        };
+        port.postMessage({ready:true});
+      }catch(e){fail(e);}
+    },{once:true});
+  }
+  const code=['#fcCore','#fcRuntime'].map(id=>$(id).textContent).join('\n;\n');
+  try{
+    const copy=JSON.parse(JSON.stringify(outputDocument(doc),noSounds));
+    if(transparent)copy.bg='transparent';
+    await request(()=>{
+      frame.onload=()=>frame.contentWindow.postMessage({doc:copy,w,h},'*',[channel.port2]);
+      frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\'; img-src data: blob:"><script>'+
+        code.replace(/<\/script/gi,'<\\/script')+'\n;('+boot.toString()+')();<\/script>';
+      document.body.appendChild(frame);
+    });
+  }catch(e){stop();throw e;}
+  return {stop,async draw(f){
+    if(f!==last){
+      const image=await request(()=>channel.port1.postMessage(f));
+      ctx.putImageData(image,0,0);last=f;
+    }
+    return cv;
+  }};
+}
 async function startExport() {
+  let player=null;
   const useCamera=$('#xCamera')?.checked!==false;
   const fmt = XS.fmt, s = XS[fmt] || {}, d = useCamera?S.doc:{...S.doc,camera:undefined}, name = xBase();
   saveXS();
@@ -3141,10 +3206,13 @@ async function startExport() {
       const gw = C.gifWriter(w, h, { global, loop: s.loop === 'forever' ? 0 : s.loop === 'once' ? -1 : (s.loopN > 1 ? s.loopN - 1 : -1), colors: s.colors, dither: s.dither, ditherAmt: s.ditherAmt / 100, transparent: s.transp, matte: [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] });
       const passes=global?2:1;
       for(let pass=0;pass<passes;pass++){
+        if(s.scripts){
+          player?.stop();player=await exportPlayer(d,w,h,s.transp);
+        }
         const collecting=global && pass===0;
         for(let f=a;f<=b;f++){
           if(cancelled)return;
-          const c=renderFrameCanvas(f,s.scale/100,{useCamera,transparent:s.transp});
+          const c=player?await player.draw(f):renderFrameCanvas(f,s.scale/100,{useCamera,transparent:s.transp});
           const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
           if(collecting)gw.observeFrame(data);
           else gw.addFrame(data,delay);
@@ -3162,8 +3230,17 @@ async function startExport() {
     const [w, h] = xDims(s, true), c = document.createElement('canvas');
     c.width = w; c.height = h;
     const x = c.getContext('2d', { alpha: !!s.alpha });
-    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d,f)); drawFrameObjs(x, f); };
-    draw(a);
+    let previous=-1;
+    const draw = async (f) => {
+      if(s.scripts){
+        if(!player||f<previous){
+          player?.stop();player=await exportPlayer(d,w,h,s.alpha&&s.format!=='mp4');
+        }
+        const image=await player.draw(f);previous=f;
+        x.clearRect(0,0,w,h);x.drawImage(image,0,0);return;
+      }
+      x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d,f)); drawFrameObjs(x, f); };
+    await draw(a);
     const bps = { low: 2e6, medium: 5e6, high: 10e6, max: 20e6 }[s.quality] || 1e7;
     const mix=await videoAudioMix(d.fps);
     let stream=null,rec=null,done=null,output=null;
@@ -3194,8 +3271,13 @@ async function startExport() {
         if(cancelled)return;
         if(recorderError)throw recorderError;
         const i=Math.min(total-1,Math.floor(elapsed()*d.fps/1000));
-        draw(a+(i%n));prog(i+1,total,'Recording frame '+(i+1)+' of '+total);
+        await draw(a+(i%n));prog(i+1,total,'Recording frame '+(i+1)+' of '+total);
         await tickMs(Math.max(1,(i+1)*1000/d.fps-elapsed()));
+      }
+      if(s.scripts&&!cancelled){
+        await draw(b);
+        stream.getVideoTracks()[0]?.requestFrame?.();
+        await tickMs(20);
       }
       rec.stop();await done;
       if(recorderError)throw recorderError;
@@ -3212,6 +3294,7 @@ async function startExport() {
     modalCancel = null; closeModal();
     openModal('Export failed', '<p>' + String(err && err.message || err).replace(/</g, '&lt;') + '</p>');
   } finally {
+    player?.stop();
     if (wasPlaying) startPlay();
   }
 }
