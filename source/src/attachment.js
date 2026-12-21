@@ -65,6 +65,7 @@ const attachment=(()=>{
         const next=chain.concat(id);
         o.children.forEach((child,i)=>visit(child,m,next,i,root));
       }else if(o.kind==='path'){
+        if(o.skin)o={...o,contours:C.attachmentContours(o)};
         paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentIds:chain.concat(id),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
       }
     }
@@ -80,14 +81,14 @@ const attachment=(()=>{
       return toast('Select one object or group on an unlocked layer.');
     const source=C.kfAt(layer,S.frame)?.objs.find(o=>o.id===sel.id);
     if(!source)return toast('Start on an existing keyframe of the selected object.');
-    if(bound(source))return toast('Select an object without a bone binding.');
+    if(bound(source)&&!source.skin)return toast('Select an object without a bone binding.');
     const points=[];
     for(const l of layers().slice().reverse())if(l.visible){
       const visible=C.evalLayerObjs(l,S.frame).filter(o=>!editorObjectHidden(l.id,o.id));
       for(const o of attachmentPaths(visible,l===layer?source.id:null).reverse()){
         const m=pathMatrix(o),center=centerOf(o);
         o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>{
-          points.push({ids:o._attachmentIds||[o.id],center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
+          points.push({type:o.skin?'Soft Body':o.skel?'Bone':'Path',ids:o._attachmentIds||[o.id],center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
         }));
       }
     }
@@ -235,14 +236,14 @@ const attachment=(()=>{
     const field=(id,value)=>'<input type="number" id="'+id+'" min="1" max="'+S.doc.frames+'" value="'+(value+1)+'">';
     const cross=point&&point.layer!==layer;
     const end=(layer.kfs.find(k=>k.f>frame)?.f??S.doc.frames)-1;
-    const autoFollow=cross&&end>=to&&end>frame;
+    const autoFollow=point&&(cross||point.type!=='Path')&&end>=to&&end>frame;
     const body=openModal('Attachment Point',
       '<label class="chk"><input type="checkbox" id="attachStatic" '+(!state.points.length?'checked disabled':'')+'> Static (no nodes)</label>'+
       '<p class="hint" id="attachHint"></p>'+
       '<div class="grid2" id="attachRange"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
       '<div id="attachTracking"><label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
       '<p class="hint">Off snaps the pivot directly to the node.</p>'+
-      (cross?'<label class="chk"><input type="checkbox" id="attachFollow" '+(autoFollow?'checked':'')+'> Follow node every frame</label>':'')+
+      (point?'<p id="attachTarget" class="hint"></p><label class="chk"><input type="checkbox" id="attachFollow" '+(autoFollow?'checked':'')+'> Follow node every frame</label>':'')+
       '<label class="chk"><input type="checkbox" id="attachOrbit"> Orbit around target pivot</label>'+
       '<div id="orbitControls" hidden><label class="chk"><input type="checkbox" id="orbitSpin"> Rotate object with orbit</label>'+
       '<label>Extra rotation <output id="orbitDegrees"></output><input type="range" style="width:100%" min="-720" max="720" step="5" value="0" id="orbitAngle"></label>'+
@@ -252,9 +253,18 @@ const attachment=(()=>{
       '<p id="attachKeyHint" class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
       [{label:'Cancel'},{label:'Apply',primary:true,keep:true,fn:()=>plan(true)}]);
     const fixed=$('#attachStatic'),action=$('#mFoot .primary');
+    if(source.skin){
+      fixed.disabled=true;
+      if(!state.points.length){body.textContent='Select another visible shape or bone as a target.';action.disabled=true;return;}
+      if(point){
+        $('#attachFollow').checked=true;$('#attachFollow').disabled=true;
+        $('#attachOrbit').disabled=true;
+      }
+    }
     const start=$('#attachFrom');
     const follow=$('#attachFollow');
     if(follow){
+      $('#attachTarget').textContent='Target · '+point.layer.name+' · '+point.type+(cross?'':' · same layer');
       follow.oninput=()=>{if(follow.checked)$('#attachOrbit').checked=false;};
       $('#attachOrbit').oninput=()=>{if($('#attachOrbit').checked)follow.checked=false;};
     }
@@ -311,7 +321,7 @@ const attachment=(()=>{
       }
       if(live){
         $('#orbitControls').hidden=true;
-        $('#attachHint').textContent='Follow the other layer’s tween while keeping this object upright. No extra keys.';
+        $('#attachHint').textContent='Follow the target’s movement without rotating this object. No extra keys.';
         const lo=Math.max(a,frame),hi=Math.min(b,end);
         const valid=Number.isInteger(lo)&&Number.isInteger(hi)&&lo<=hi&&a>=0&&b<S.doc.frames;
         action.disabled=!valid;

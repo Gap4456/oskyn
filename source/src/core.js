@@ -1146,6 +1146,9 @@ function softAdaptiveContour(contour,scale){
   return {...contour,nodes};
 }
 const softAdaptiveCache=new WeakMap();
+// Keep original attachment anchors independent of adaptive drawing samples.
+const softAnchors=new WeakMap();
+function attachmentContours(o){return softAnchors.get(o.contours)||o.contours;}
 
 function softWithParts(o,contours,rig,adaptive=true) {
   const copy=Object.defineProperties({},Object.getOwnPropertyDescriptors(o));copy.contours=contours;delete copy.arc;delete copy.ellipseFrame;
@@ -1155,6 +1158,7 @@ function softWithParts(o,contours,rig,adaptive=true) {
     if(!clean){const scale=Math.min(...o.skin.bones.map(b=>Math.hypot(b.bx-b.ax,b.by-b.ay)));clean={contours:contours.map(c=>softAdaptiveContour(c,scale)),parts:softParts(o,contours,rig,true)};softAdaptiveCache.set(contours,clean);}
     copy.contours=clean.contours;parts=clean.parts;
   }else parts=softParts(o,contours,rig);
+  if(copy.contours!==contours&&softAnchors.has(contours))softAnchors.set(copy.contours,softAnchors.get(contours));
   if(parts)Object.defineProperty(copy,'_softParts',{value:parts,enumerable:false,configurable:true});else if(copy._softParts)delete copy._softParts;
   return copy;
 }
@@ -1233,7 +1237,9 @@ function softPoseObject(o,rig) {
     return [sx/total,sy/total];
   };
   const step=Math.max(.5,Math.min(...bones.map(b=>b.L))/8),epsilon=1e-4;
+  const anchors=[];
   const contours=skin.base.map((c,ci)=>{
+    const indices=[];
     const source=c.nodes,nodes=[],cnt=c.closed?source.length:source.length-1;
     for(let i=0;i<cnt;i++){
       const a=source[i],b=source[(i+1)%source.length],length=Math.hypot(a.ox,a.oy)+Math.hypot(b.x+b.ix-a.x-a.ox,b.y+b.iy-a.y-a.oy)+Math.hypot(b.ix,b.iy),N=skin.regions?skin.regions[ci][i].length-1:clamp(Math.ceil(length/step),1,32);
@@ -1241,11 +1247,15 @@ function softPoseObject(o,rig) {
       const sample=t=>{
         if(region){const point=bezPt(a,b,t),q=map(...point,influenceAt(t)),lo=Math.max(0,t-epsilon),hi=Math.min(1,t+epsilon),p0=map(...bezPt(a,b,lo),influenceAt(lo)),p1=map(...bezPt(a,b,hi),influenceAt(hi));return {x:q[0],y:q[1],vx:(p1[0]-p0[0])/((hi-lo)*3*N),vy:(p1[1]-p0[1])/((hi-lo)*3*N)};}
 const p=bezPt(a,b,t),q=map(...p),u=1-t,dx=3*(u*u*a.ox+2*u*t*(b.x+b.ix-a.x-a.ox)+t*t*(-b.ix)),dy=3*(u*u*a.oy+2*u*t*(b.y+b.iy-a.y-a.oy)+t*t*(-b.iy)),d0=map(p[0]-epsilon*dx,p[1]-epsilon*dy),d1=map(p[0]+epsilon*dx,p[1]+epsilon*dy);return {x:q[0],y:q[1],vx:(d1[0]-d0[0])/(2*epsilon*3*N),vy:(d1[1]-d0[1])/(2*epsilon*3*N)};};
+      indices.push(Math.max(0,nodes.length-1));
       for(let j=0;j<=N;j++){const p=sample(j/N);if(j===0&&nodes.length){nodes.at(-1).ox=p.vx;nodes.at(-1).oy=p.vy;continue;}nodes.push({x:p.x,y:p.y,ix:j?-p.vx:0,iy:j?-p.vy:0,ox:j<N?p.vx:0,oy:j<N?p.vy:0,s:j>0&&j<N,...(skin.adaptive&&((j===0&&softBaseCorner(source,i,c.closed))||(j===N&&softBaseCorner(source,(i+1)%source.length,c.closed)))?{softCorner:true}:{})});}
     }
     if(c.closed){const last=nodes.pop();nodes[0].ix=last.ix;nodes[0].iy=last.iy;}
+    if(!c.closed)indices.push(nodes.length-1);
+    anchors.push({...c,nodes:indices.map((j,i)=>({...source[i],...nodes[j]}))});
     return {closed:c.closed,nodes};
   });
+  softAnchors.set(contours,anchors);
   return finish(contours);
 }
 
@@ -1960,8 +1970,9 @@ function followLayerNodes(objs,layer,t,scope){
     const ref=o.followNode;
     if(!ref||t<ref.from||t>ref.to||!Array.isArray(ref.ids))return o;
     const target=scope.find(l=>l.id===ref.layer);
-    if(!target||target===layer)return o;
-    let items=evalLayerRaw(target,t),m,path;
+    if(!target)return o;
+    // Evaluate the rig before following its artwork, without re-entering followers.
+    let items=target===layer?objs:resolveSkeletonBinds(resolveBinds(evalLayerRaw(target,t)),target,t),m,path;
     for(const id of ref.ids){
       path=items.find((item,i)=>(item.id??i)===id);
       if(!path)return o;
@@ -1969,8 +1980,8 @@ function followLayerNodes(objs,layer,t,scope){
       items=path.children||[];
     }
     if(path?.kind!=='path')return o;
-    const contour=path.contours[ref.ci];
-    const node=(ref.mid&&path.contours.flatMap(c=>c.nodes).find(n=>n.mid===ref.mid))||
+    const contours=attachmentContours(path),contour=contours[ref.ci];
+    const node=(ref.mid&&contours.flatMap(c=>c.nodes).find(n=>n.mid===ref.mid))||
       (contour?.nodes.length===ref.count&&contour.nodes[ref.ni]);
     if(!node)return o;
     const [x,y]=mapply(m,node.x,node.y);
@@ -3681,7 +3692,7 @@ root.FCCore = {
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,
   skeletonGraph, skeletonPath, skeletonPinTargets, skeletonPinsValid, skeletonPosePinned,
   skeletonUnwrap, skeletonJointLimit, skeletonLimitDirection, skeletonApplyLimits,
-  poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
+  attachmentContours, poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
   rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
   as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
