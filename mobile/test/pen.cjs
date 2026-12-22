@@ -7,6 +7,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(2500);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
  await p.setContent(html.slice(0,i)+'\nwindow.M={S,H,setTool,w2s,loadDoc,C};'+html.slice(i));
+ await p.locator('#mFoot .primary').click();
  await p.evaluate(()=>{M.loadDoc(M.C.mkDoc());M.setTool('pen')});
  const r=await p.locator('#stage').boundingBox();
  const tap=(x,y)=>(mobile?p.touchscreen.tap(x+r.x,y+r.y):p.mouse.click(x+r.x,y+r.y));
