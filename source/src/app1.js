@@ -58,7 +58,7 @@ setInterval(() => {
 const S = {
   doc: null, frame: 0, layerId: null, tool: 'select', sel: [], view: { z: 1, px: 0, py: 0 },
   style: { font: 'Arial', size: 32, bold: false, italic: false, align: 'left', fill: '#89FF00', fillOn: false, fa: 1, stroke: '#1B2030', strokeOn: true, sa: 1, sw: 2, cap: 'round', join: 'round', dash: 'solid', radius: 0, smooth: 40, bsize: 14, esize: 20, bshape: 'round', bpress: true, bangle: 0, bcolor: '#3F5BFF', fb: { size: 12, stab: 25, smooth: 50, round: 100, angle: 0, taper: 25, vel: 0, press: 100, zoom: true, color: '#3F5BFF', alpha: 100, merge: true }, bmerge: true, bgap: 'small', ball: false, fillType: 'solid', gradEdit: true },
-  onion: { on: false, b: 1, a: 1 }, playing: false, loop: true, pen: null, draw: null, drag: null, nodeSel: null,
+  onion: { on: false, b: 1, a: 1, gradients:true, strength:1 }, playing: false, loop: true, pen: null, draw: null, drag: null, nodeSel: null,
   edit: [], space: false, clipboard: [], cursorW: { x: 0, y: 0 }, autoFit: true
 };
 const hctx = document.createElement('canvas').getContext('2d');
@@ -243,7 +243,7 @@ function recordElapsed(now) {
   return clock?Math.max(0,(clock.context.currentTime-clock.epoch)*1000):Math.max(0,now-REC.startedAt);
 }
 
-const recordDragTypes = new Set(['move','node','curve-bend','scale','rotate','skeleton','arc-mouth']);
+const recordDragTypes = new Set(['move','node','curve-bend','scale','rotate','skeleton','arc-mouth','grad']);
 // A pass owns only the coordinates manipulated by its drag. All other channels
 // are evaluated from the immutable Take snapshot at the current frame.
 function recordMaskNode(ci,ni,keys) {
@@ -253,6 +253,7 @@ function recordMaskNode(ci,ni,keys) {
 }
 function recordBuildMask(d,pose) {
   REC.mask={type:d.type,nodes:[]};
+  if(d.type==='grad')Object.assign(REC.mask,{part:d.part,i:d.i,kind:pose.grad.type,count:pose.grad.stops.length});
   if(d.type==='arc-mouth')REC.mask.arcEdge=d.edge;
   if(d.type==='skeleton'){REC.mask.joints=pose.skel.nodes.some(n=>n.pin)?Array.from(new Set([d.joint,...pose.skel.nodes.filter(n=>n.pin).map(n=>n.id)])):skeletonOwned(pose.skel,d.joint);REC.mask.root=pose.skel.nodes.find(n=>n.id===d.joint)?.parent==null;REC.mask.joint=d.joint;}
   if(d.type==='node') {
@@ -275,9 +276,41 @@ function recordObserveDrag(e) {
   // when the current gesture moves both; unrelated adjacent handles stay free.
   if(d.n?.s&&!e.altKey)recordMaskNode(d.ci,d.ni,['ix','iy','ox','oy','s']);
 }
+// Treat the second axis as a vector relative to the first, so that recording
+// a turn later preserves the ellipse proportions recorded on an earlier pass.
+function gradientRatio(m){
+  const n=m[0]*m[0]+m[1]*m[1];
+  return n>1e-14?[(m[0]*m[2]+m[1]*m[3])/n,(m[0]*m[3]-m[1]*m[2])/n]:[0,1];
+}
+function gradientChannel(o,mask){
+  const g=o?.grad;
+  if(!g||g.type!==mask.kind)return null;
+  if(mask.part==='s'||mask.part==='opacity'){
+    if(g.stops.length!==mask.count)return null;
+    const stop=g.stops[mask.i];
+    return stop?[mask.part==='s'?stop.o:C.nz(stop.a,1)]:null;
+  }
+  if(mask.part==='grab'||mask.part==='c')return g.m.slice(4);
+  if(mask.part==='y')return gradientRatio(g.m);
+  return g.m.slice(0,2);
+}
+function mergeGradientPass(out,control,mask){
+  const values=gradientChannel(control,mask);
+  if(!values||!gradientChannel(out,mask))return;
+  const [x,y]=values,{m,stops}=out.grad;
+  if(mask.part==='opacity')stops[mask.i].a=x;
+  else if(mask.part==='s')stops[mask.i].o=clamp(x,stops[mask.i-1]?.o??0,stops[mask.i+1]?.o??1);
+  else if(mask.part==='c'||mask.part==='grab'){m[4]=x;m[5]=y;}
+  else {
+    const [u,v]=mask.part==='y'?values:gradientRatio(m);
+    if(mask.part!=='y'){m[0]=x;m[1]=y;}
+    m[2]=m[0]*u-m[1]*v;m[3]=m[1]*u+m[0]*v;
+  }
+}
 function recordMergePose(base,control) {
   const out=clone(base||REC.controlStart||control),mask=REC.mask;
   if(!mask||!control)return out;
+  if(mask.type==='grad'){mergeGradientPass(out,control,mask);return out;}
   if(mask.type==='skeleton'){
     const byId=new Map(out.skel.nodes.map(n=>[n.id,n])),live=new Map(control.skel.nodes.map(n=>[n.id,n])),original=new Map(out.skel.nodes.map(n=>[n.id,{...n}]));
     const anchors=new Set(control.skel.nodes.filter(n=>n.parent==null||n.spring).map(n=>n.id));
@@ -321,6 +354,7 @@ function recordHadChannelAnimation() {
   const signature=o=>{
     if(!o)return null;
     const type=REC.mask.type;
+    if(type==='grad')return JSON.stringify(gradientChannel(o,REC.mask)?.map(n=>+n.toFixed(9)));
     if(type==='skeleton'){const ids=REC.mask.root?o.skel.nodes.filter(n=>n.parent==null||n.spring).map(n=>n.id):REC.mask.joints;return JSON.stringify(ids.map(id=>{const n=o.skel?.nodes.find(n=>n.id===id);return n?[n.x,n.y]:null;}));}
     if(type==='arc-mouth'){if(!o.arc)return null;const angle=o.arc.start+(REC.mask.arcEdge?o.arc.mouth:0);return Math.atan2(Math.sin(angle),Math.cos(angle)).toFixed(9);}
     if(type==='move')return JSON.stringify([o.t.x,o.t.y]);
@@ -340,7 +374,7 @@ function recordSync() {
   button.setAttribute('aria-pressed',String(REC.armed));
   button.classList.toggle('recording',REC.running);
   button.textContent=REC.running?'● REC':REC.armed?'● Record · Q':'● Record';
-  button.title=REC.armed?'Drag an object, selected anchors across figures, a curve or an ellipse mouth handle and hold Q to record. Click to leave Record mode.':'Enable performance recording (hold Q while dragging)';
+  button.title=REC.armed?'Drag an object, selected anchors across figures, a curve, gradient or ellipse mouth handle and hold Q to record. Click to leave Record mode.':'Enable performance recording (hold Q while dragging)';
   if(status){status.hidden=!REC.armed;status.textContent=REC.running?'● Recording · release Q to pause':REC_AUDIO.waiting?'Audio loading… keep Q held':'Overdub ready · drag + hold Q';}
 }
 function recordHistory() {
@@ -349,8 +383,8 @@ function recordHistory() {
 function recordSetArmed(on) {
   if(!on){recordStop();recordFinishDrag();REC.armed=false;REC.held=false;REC.takeId=null;REC.targetId=null;REC.baseLayer=null;REC.doc=null;REC.mask=null;REC.controlStart=null;REC.lastPose=null;REC.append=false;recordAudioCancelWait();recordAudioStop();if(REC_AUDIO.context?.state==='running')REC_AUDIO.context.suspend().catch(()=>{});recordSync();return;}
   if(S.playing)stopPlay();
-  REC.armed=true;recordSync();recordAudioPrepare();
-  toast('Record: choose a start frame, drag a figure/node/curve and hold Q. New passes preserve other recorded movement in the same Take. ♪ Audio follows Frame → Sound cues.');
+  S.gradientAdd=null;REC.armed=true;invalidate();recordSync();recordAudioPrepare();
+  toast('Record: choose a start frame, drag a figure, node, curve or gradient and hold Q. New passes preserve other recorded movement in the same Take. ♪ Audio follows Frame → Sound cues.');
 }
 function recordValid() {
   return REC.doc===S.doc && getLayer(REC.takeId) && REC.baseLayer;
@@ -358,12 +392,13 @@ function recordValid() {
 function recordPrepareDrag(d,w) {
   if(!REC.armed||!recordDragTypes.has(d.type))return false;
   if(REC.drag===d&&REC.live)return true;
-  if(Math.hypot(w.x-d.start.x,w.y-d.start.y)*S.view.z<3)return false;
+  if(!d.input&&Math.hypot(w.x-d.start.x,w.y-d.start.y)*S.view.z<(d.type==='grad'&&d.touch?7:3))return false;
   const one=singleSel(),source=one&&getLayer(one.lid);
   if(d.type==='skeleton'&&d.mode!=='pose'){S.drag=null;protest('Leave Record mode, then switch to Animate using the hand icon.');return false;}
   if(!one||!source||source.locked||!source.visible||source.mask||one.o.rig||one.o.bind||one.o.sbind){
     S.drag=null;protest('Record: select one unlocked figure on an artwork layer. Bone-bound artwork and mask layers are not supported yet.');return false;
   }
+  if(d.type==='grad'&&(!one.o.grad||d.id!==one.id))return false;
   REC.creationUndo=false;REC.append=false;
   if(!recordValid()||one.lid!==REC.takeId||one.id!==REC.targetId){
     let take=source;
@@ -404,7 +439,7 @@ function recordPutKey(frame,control,restore=false) {
   const source=REC.baseLayer,objs=clone(C.evalLayerObjs(source,frame));
   const at=objs.findIndex(o=>o.id===REC.targetId);
   let pose=at<0?null:objs[at];
-  if(!restore){
+  if(!restore&&!(at<0&&REC.mask?.type==='grad')){
     pose=recordMergePose(pose,control);
     if(at<0)objs.push(pose);else objs[at]=pose;
   }
@@ -478,6 +513,7 @@ function recordStop() {
         let previous=JSON.stringify(C.kfAt(getLayer(REC.takeId),REC.lastFrame).objs);
         for(let f=next;f<S.doc.frames;f++){
           const objects=clone(C.evalLayerObjs(REC.baseLayer,f)),at=objects.findIndex(o=>o.id===REC.targetId);
+          if(at<0&&REC.mask.type==='grad'){previous=null;continue;}
           const pose=recordMergePose(at<0?null:objects[at],REC.live);
           if(at<0)objects.push(pose);else objects[at]=pose;
           const current=JSON.stringify(objects);
@@ -502,7 +538,7 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     e.preventDefault();e.stopImmediatePropagation();recordSetArmed(false);return;
   }
-  if(e.key.toLowerCase()==='q'&&!e.ctrlKey&&!e.metaKey&&!recordField(e.target)&&!modalBg.classList.contains('on')){
+  if(e.key.toLowerCase()==='q'&&!e.ctrlKey&&!e.metaKey&&(!recordField(e.target)||e.target.matches?.('#gstops input[type=range]'))&&!modalBg.classList.contains('on')){
     e.preventDefault();e.stopImmediatePropagation();if(!e.repeat){REC.held=true;recordBegin();}return;
   }
   if((REC.running || (REC.live && REC.drag))&&!['Shift','Alt','Control','Meta'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();}
@@ -825,7 +861,7 @@ function onionReferences(){
   const pins=onionPins(),frames=new Map();
   if(!pins.length||onionOwner()?.onionMixed){for(let k=S.onion.b;k>=1;k--)if(S.frame-k>=0)frames.set(S.frame-k,{f:S.frame-k,c:onionColor(S.frame-k,'before'),a:.26/k});for(let k=S.onion.a;k>=1;k--)if(S.frame+k<S.doc.frames)frames.set(S.frame+k,{f:S.frame+k,c:onionColor(S.frame+k,'after'),a:.26/k});}
   for(const f of pins)if(f!==S.frame)frames.set(f,{f,c:onionColor(f),a:.28});
-  return Array.from(frames.values());
+  return Array.from(frames.values(),ref=>({...ref,a:ref.a*(S.onion.strength??1)}));
 }
 function onionPinsUI(){
   const list=$('#opPins');if(!list)return;list.replaceChildren();const pins=onionPins();
@@ -836,6 +872,7 @@ function onionPinsUI(){
   $('#opCount').textContent=pins.length?pins.length+'/10 pinned references':'No pinned references';
 }
 
+const gradientRefs=[];
 function drawFrameObjs(ctx, f, opt) {
   const doc=opt?.editorZones||opt?.onion?S.doc:outputDocument(S.doc);
   try {
@@ -843,6 +880,11 @@ function drawFrameObjs(ctx, f, opt) {
   if(opt?.onionCurrent)entries=entries.map(e=>({...e,objs:e.layer.mask?e.objs:e.objs.filter(o=>{if(o.invisMask)return true;const current=opt.onionCurrent.get(e.layer.id+':'+o.id);if(!current)return true;if(current.o===o)return false;current.signature??=JSON.stringify([current.o,current.o._f,current.o._el,current.o.mirror?current.o.children:null,current.o._mirrorCuts]);return current.signature!==JSON.stringify([o,o._f,o._el,o.mirror?o.children:null,o._mirrorCuts]);})}));
   if(opt?.editorZones||opt?.onion)entries=editorHiddenEntries(entries);
   if(opt?.editorZones)entries=skeletonZoneEntries(entries);
+  if(opt?.onion?.gradients&&S.tool==='gradient'&&S.sel.length===1){
+    const sel=S.sel[0],entry=entries.find(e=>e.layer.id===sel.lid);
+    const o=entry?.objs.find(o=>o.id===sel.id);
+    if(o?.grad)gradientRefs.push({o,...opt.tint});
+  }
   C.drawUnits(ctx,entries,opt);
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
@@ -880,9 +922,10 @@ function renderStage() {
   if (S.playing) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, d.w, d.h); ctx.clip(); if(!inSym)ctx.transform(...C.cameraMatrix(d,S.frame)); }
   drawFrameObjs(ctx, S.frame, { ghosts: !S.playing, editorZones: true });
   if(MIR.active&&!MIR.id&&!S.playing)mirrorPreview(ctx);
+  gradientRefs.length=0;
   if(S.onion.on&&!S.playing){
     const current=new Map();for(const e of recordEntries(C.evalDoc(S.doc,S.frame,true),S.frame))for(const o of e.objs)current.set(e.layer.id+':'+o.id,{o});
-    for(const ref of onionReferences())drawFrameObjs(ctx,ref.f,{tint:{c:ref.c,a:ref.a},onion:{width:1/S.view.z},onionCurrent:current});
+    for(const ref of onionReferences())drawFrameObjs(ctx,ref.f,{tint:{c:ref.c,a:ref.a},onion:{width:1/S.view.z,gradients:S.onion.gradients},onionCurrent:current});
   }
   if (!S.playing) {
     for (const { layer, objs } of C.evalDoc(S.doc, S.frame)) {
@@ -1008,7 +1051,10 @@ function drawOverlay(ctx) {
     }else ctx.stroke();
   }
   const one = sels.length === 1 ? sels[0] : null;
-  if (one && S.tool === 'gradient' && gradEditing(one.o)) drawGradHandles(ctx, one.o);
+  if (one && S.tool === 'gradient' && gradEditing(one.o)) {
+    if(S.onion.on&&S.onion.gradients)drawGradientReferences(ctx,one);
+    drawGradHandles(ctx, one.o);
+  }
   else if (one && S.tool === 'select' && !selectionControlsHidden() && !one.o.skel && !one.o.mirror) {
     const hs = getHandles(one.o);
     for (const [rotation, edge] of [['rot','n'],['rotSouth','s']]) {

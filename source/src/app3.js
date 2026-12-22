@@ -1225,6 +1225,8 @@ function onionPopShow() {
     + '<div class="row"><span>Frames after</span><div class="ctl"><input type="number" id="opA" min="0" max="10"></div></div>'
     + '<div class="op-h" id="opCount"></div><div id="opPins"></div><button class="btn" id="opClear" type="button">Clear pinned references</button>'
     + '<label class="op-c"><input type="checkbox" id="opMixed"> Also show nearby frames</label>'
+    + '<label class="op-c"><input type="checkbox" id="opGradients"> Preserve gradients</label>'
+    + '<label class="op-c">Intensity <input type="range" min="10" max="200" id="opStrength" style="flex:1;min-width:0"></label>'
     + '<label class="op-c"><input type="checkbox" id="opAuto"> Show this when I turn onion skin on</label>'
     + '<div class="op-f"><button class="btn" id="opOff">' + (S.onion.on ? 'Turn off' : 'Turn on') + '</button><button class="btn primary" id="opDone">Done</button></div>';
   document.body.appendChild(p);
@@ -1234,6 +1236,10 @@ function onionPopShow() {
   setVal($('#opB'), S.onion.b); setVal($('#opA'), S.onion.a); $('#opAuto').checked = auto;
   $('#opB').addEventListener('input', (e) => { S.onion.b = clamp(parseInt(e.target.value, 10) || 0, 0, 10); syncOnionUI(); invalidate(); });
   $('#opA').addEventListener('input', (e) => { S.onion.a = clamp(parseInt(e.target.value, 10) || 0, 0, 10); syncOnionUI(); invalidate(); });
+  $('#opGradients').checked=!!S.onion.gradients;
+  $('#opGradients').onchange=e=>{S.onion.gradients=e.target.checked;invalidate();};
+  $('#opStrength').value=Math.round((S.onion.strength??1)*100);
+  $('#opStrength').oninput=e=>{S.onion.strength=+e.target.value/100;invalidate();};
   $('#opAuto').addEventListener('change', (e) => { try { sessionPrefs.setItem('os_onionpop', e.target.checked ? '1' : '0'); } catch (_) {} });
   $('#opMixed').addEventListener('change',e=>{pushUndo();onionOwner().onionMixed=e.target.checked;refreshAll();});
   $('#opClear').addEventListener('click',onionClearPins);onionPinsUI();
@@ -1355,10 +1361,44 @@ function bindProps() {
   };
   strip.onlostpointercapture=()=>{sliding=null;};
   strip.onclick=e=>{if(!e.detail&&e.target.matches('button'))selectColourPoint(+e.target.dataset.i);};
+  // Feed slider gestures to the same take recorder as on-stage handles.
+  let rangePass=null;
+  gsBox.addEventListener('pointerdown',e=>{
+    if(!REC.armed||e.target.type!=='range'||S.drag||rangePass)return;
+    const one=singleSel();
+    if(!one?.o.grad||!one.o.grad.stops[gsIndex])return;
+    const opacity=e.target.closest('.gsLine').querySelector('.ga');
+    rangePass={pointer:e.pointerId,input:e.target,type:'grad',id:one.id,lid:one.lid,
+      i:gsIndex,part:opacity?'opacity':'s',touch:e.pointerType==='touch',start:{x:0,y:0}};
+    e.target.setPointerCapture(e.pointerId);
+  });
+  const endRange=e=>{
+    if(!rangePass||rangePass.pointer!==e.pointerId)return;
+    if(REC.drag===rangePass){
+      if(rangePass.touch)REC.held=false;
+      recordFinishDrag();refreshProps();
+    }
+    rangePass=null;
+  };
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])gsBox.addEventListener(name,endRange);
+  window.addEventListener('blur',()=>{rangePass=null;});
   gsBox.addEventListener('input',e=>{
     if(e.target.type!=='range')return;
-    const opacity=e.target.closest('.gsLine').querySelector('.ga');
-    gsEdit(gsIndex,s=>s[opacity?'a':'o']=+e.target.value/100);
+    const opacity=e.target.closest('.gsLine').querySelector('.ga'),value=+e.target.value/100;
+    if(REC.armed&&rangePass?.input===e.target){
+      const d=rangePass;
+      if(S.drag&&S.drag!==d)return;
+      S.drag=d;
+      if(!recordPrepareDrag(d,null)){S.drag=null;return;}
+      const stops=REC.live.grad.stops;
+      if(opacity)stops[d.i].a=value;
+      else stops[d.i].o=clamp(value,stops[d.i-1]?.o??0,stops[d.i+1]?.o??1);
+      d.started=true;
+      if(d.touch)REC.held=true;
+      if(REC.held)recordBegin();
+      gsSync();invalidate();return;
+    }
+    gsEdit(gsIndex,s=>s[opacity?'a':'o']=value);
   });
   function addColourPoint(pos){
     let index;

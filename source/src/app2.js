@@ -274,7 +274,7 @@ function movePinch() {
 }
 
 function onDown(e) {
-  if (REC.armed && !['select','node','bone'].includes(S.tool) && e.button === 0 && !S.space) { protest('Record: use Selection or Node edit to move an existing figure.'); return; }
+  if (REC.armed && !['select','node','bone','gradient'].includes(S.tool) && e.button === 0 && !S.space) { protest('Record: use Selection, Node, Bone or Gradient on existing artwork.'); return; }
   if (S.playing) stopPlay();
   const p = stagePt(e);
   if (e.button === 0 && !(e.ctrlKey&&['select','node','mirror'].includes(S.tool)) && kroganGhostAt(p.sx, p.sy)) return; // Ghost marker: no drawing or selection behind it.
@@ -413,7 +413,7 @@ function onUp(e) {
     
     C.freeBind.clear();
     if (d.type === 'pan') { const t = TOOLS.find((x) => x.id === S.tool); stage.style.cursor = S.space ? 'grab' : t.cur; }
-    if(d.type==='grad'&&d.touch&&!d.started&&e.type!=='pointercancel'&&performance.now()-d.downAt>=370)showGradientPopup(d);
+    if(d.type==='grad'&&d.part!=='grab'&&d.touch&&!d.started&&e.type!=='pointercancel'&&performance.now()-d.downAt>=370)showGradientPopup(d);
     if (d.type === 'marquee') marqueeUp(d);
     if (d.type === 'node-marquee') kNodeMarqueeUp(d);
     if ((d.type === 'star' || d.type === 'arc-mouth' || d.type === 'node' || d.type === 'curve-bend' || d.type === 'grad' || d.type === 'rig' || d.type === 'skeleton' || d.type === 'bone-limit' || d.type === 'kgrad-create') && d.started) { commit(); }
@@ -484,6 +484,7 @@ function onDbl(e) {
     const one=singleSel();
     if(!one||!gradEditing(one.o)||getLayer(one.lid).locked||document.body.classList.contains('oskyn-mobile'))return;
     const hit=gradHit(one.o,p.sx,p.sy);
+    if(hit?.id==='grab')return;
     if(hit)showGradientPopup({start:hit});
     else if(gradDown(e,p,one,true)){
       const d=S.drag;S.drag=null;
@@ -1765,7 +1766,31 @@ function gradPts(o) {
   if(rad)g.stops.forEach((s,i)=>{
     if(s.o>0.001&&s.o<0.999)out.push({...W(0,s.o*GR),id:'s',axis:'y',i,c:s.c});
   });
+  // Offset the grab diamond from the axis so the midpoint stays editable.
+  const [x,y]=w2s(out[0].x,out[0].y),[u,v]=w2s(out[1].x,out[1].y);
+  const length=Math.hypot(u-x,v-y)||1,mx=(x+u)/2,my=(y+v)/2;
+  const offset=document.body.classList.contains('oskyn-mobile')?32:19;
+  const dx=(v-y)*offset/length,dy=(x-u)*offset/length;
+  const side=mx+dx<12||mx+dx>stageW-12||my+dy<12||my+dy>stageH-12?-1:1;
+  out.push({id:'grab',...s2w(mx+side*dx,my+side*dy),mx,my});
   return out;
+}
+function drawGradientReferences(ctx,one){
+  ctx.save();
+  for(const {o,c,a} of gradientRefs){
+    if(o.id!==one.id||!gradEditing(o))continue;
+    const points=gradPts(o),[x,y]=w2s(points[0].x,points[0].y);
+    ctx.globalAlpha=Math.min(.92,a*2.7);ctx.lineWidth=1.5;ctx.strokeStyle=c;
+    ctx.beginPath();ctx.setLineDash([5,4]);
+    for(const end of points.slice(1,o.grad.type==='radial'?3:2)){
+      ctx.moveTo(x,y);ctx.lineTo(...w2s(end.x,end.y));
+    }
+    ctx.stroke();ctx.setLineDash([]);
+    for(const point of points){
+      const [u,v]=w2s(point.x,point.y);ctx.beginPath();ctx.arc(u,v,4,0,Math.PI*2);ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 function drawGradHandles(ctx, o) {
   const pts = gradPts(o), g = o.grad, acc = CSSV.accent, sc = (q) => w2s(q.x, q.y);
@@ -1780,6 +1805,11 @@ function drawGradHandles(ctx, o) {
   } else line(by('a'), by('b'));
   for (const q of pts) {
     const p = sc(q); ctx.beginPath();
+    if(q.id==='grab'){
+      ctx.moveTo(q.mx,q.my);ctx.lineTo(...p);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(p[0],p[1]-8);ctx.lineTo(p[0]+8,p[1]);ctx.lineTo(p[0],p[1]+8);ctx.lineTo(p[0]-8,p[1]);ctx.closePath();
+      ctx.fillStyle=acc;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();continue;
+    }
     if (q.id === 's') { ctx.rect(p[0] - 5, p[1] - 5, 10, 10); ctx.fillStyle = q.c; }
     else {
       ctx.arc(p[0], p[1], q.id === 'y' ? 4 : 6, 0, Math.PI * 2);
@@ -1799,6 +1829,7 @@ function drawGradHandles(ctx, o) {
     ctx.fillText(Math.round(selected.o*100)+'%',left+34,top+17);ctx.restore();
   }
   if(selected)for(const q of pts){
+    if(q.id==='grab')continue;
     if(q.id==='s'?q.i!==gsIndex:Math.abs(selected.o-(['a','c'].includes(q.id)?0:1))>.001)continue;
     const [x,y]=sc(q);ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);
     ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=acc;ctx.lineWidth=2;ctx.stroke();
@@ -1818,7 +1849,7 @@ function gradDown(e, p, one, add=false) {
   if (!gradEditing(o)) return false;
   const hit = gradHit(o, p.sx, p.sy,e.pointerType==='touch'?(add?5:20):9);
   if (hit) {
-    if (hit.id === 's' && e.altKey && o.grad.stops.length > 2) {
+    if (!REC.armed && hit.id === 's' && e.altKey && o.grad.stops.length > 2) {
       pushUndo(); C.ensureEditable(getLayer(one.lid), S.frame);
       const eo = findEditable(one.lid, one.id); if (!eo || !eo.grad) return true;
       eo.grad.stops.splice(hit.i, 1); commit(); return true;
@@ -1855,7 +1886,7 @@ function gradDrag(w) {
   const d = S.drag;
   if (!d.started) {
     if (Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < (d.touch?7:2)) return;
-    pushUndo(); C.ensureEditable(getLayer(d.lid), S.frame);
+    pushUndo(); recordDragEditable(getLayer(d.lid), S.frame);
     const o = findEditable(d.lid, d.id);
     if (!o || !o.grad) { S.drag = null; return; }
     d.o = o; d.inv = minv(matOf(o.t)); d.m0 = o.grad.m.slice(); d.started = true;
@@ -1863,7 +1894,14 @@ function gradDrag(w) {
   const g = d.o.grad, m = d.m0, l = mapply(d.inv, w.x, w.y);
   const P0 = mapply(m, -GR, 0), P1 = mapply(m, GR, 0), ctr = [m[4], m[5]];
   const setLin = (A, B) => { const xv = [(B[0] - A[0]) / (2 * GR), (B[1] - A[1]) / (2 * GR)]; if (Math.hypot(xv[0], xv[1]) < 1e-6) return; g.m = [xv[0], xv[1], -xv[1], xv[0], (A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; };
-  if (d.part === 'a') setLin(l, P1);
+  if(d.part==='grab'){
+    const start=mapply(d.inv,d.start.x,d.start.y);
+    g.m=[...m.slice(0,4),m[4]+l[0]-start[0],m[5]+l[1]-start[1]];
+  }else if(REC.drag===d&&(d.part==='a'||d.part==='b')){
+    const sign=d.part==='a'?-1:1;
+    const x=(l[0]-ctr[0])*sign,y=(l[1]-ctr[1])*sign;
+    setLin([ctr[0]-x,ctr[1]-y],[ctr[0]+x,ctr[1]+y]);
+  }else if (d.part === 'a') setLin(l, P1);
   else if (d.part === 'b') setLin(P0, l);
   else if (d.part === 'c') g.m = [m[0], m[1], m[2], m[3], l[0], l[1]];
   else if (d.part === 'r') {
@@ -1881,7 +1919,8 @@ function gradDrag(w) {
     if (g.type === 'radial') { const R = d.axis==='y'?[m[2]*GR,m[3]*GR]:[m[0]*GR,m[1]*GR]; t = ((l[0] - ctr[0]) * R[0] + (l[1] - ctr[1]) * R[1]) / (R[0] * R[0] + R[1] * R[1]); }
     else { const v = [P1[0] - P0[0], P1[1] - P0[1]]; t = ((l[0] - P0[0]) * v[0] + (l[1] - P0[1]) * v[1]) / (v[0] * v[0] + v[1] * v[1]); }
     if(g.stops[d.i]&&Number.isFinite(t)){
-      const point=g.stops[d.i];point.o=clamp(t,.002,.998);
+      const point=g.stops[d.i];
+      point.o=REC.drag===d?clamp(t,g.stops[d.i-1]?.o??0,g.stops[d.i+1]?.o??1):clamp(t,.002,.998);
       g.stops.sort((a,b)=>a.o-b.o);d.i=gsIndex=g.stops.indexOf(point);
       if(kGradSelected)kGradSelected.i=d.i;
     }
@@ -1895,10 +1934,10 @@ let kGradSelected = null;
 function kroganGradDown(e,p) {
   const current = singleSel();
   if (current && !getLayer(current.lid).locked && gradEditing(current.o)) {
-    if(gradDown(e,p,current,S.gradientAdd===current.id)){
+    if(gradDown(e,p,current,!REC.armed&&S.gradientAdd===current.id)){
       S.gradientAdd=null;
       const d=S.drag;
-      if(d?.type==='grad'){
+      if(d?.type==='grad'&&d.part!=='grab'){
         const index=d.part==='s'?d.i:['a','c'].includes(d.part)?0:current.o.grad.stops.length-1;
         selectColourPoint(index);
       }
@@ -1909,7 +1948,7 @@ function kroganGradDown(e,p) {
   if (!hit || hit.o.kind !== 'path' || getLayer(hit.lid).locked) return;
   S.sel=[{lid:hit.lid,id:hit.id}]; selectLayer(hit.lid,true);
   const obj = hit.o;
-  if(obj.grad){refreshProps();invalidate();return;}
+  if(obj.grad||REC.armed){refreshProps();invalidate();return;}
   if (!obj.fill && !obj.grad) { protest('Gradient needs a filled path.'); refreshProps(); return; }
   pushUndo(); C.ensureEditable(getLayer(hit.lid),S.frame);
   const o=findEditable(hit.lid,hit.id);

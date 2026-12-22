@@ -254,11 +254,11 @@ function mobileSyncRecord(){
   mobileRecordCount.hidden=!mobile.recorded.size||(!REC.running&&performance.now()>mobile.recordUntil);mobileRecordCount.textContent='<'+mobile.recorded.size+' frames recorded>';
 }
 const nativeRecordSync=recordSync;recordSync=()=>{nativeRecordSync();mobileSyncRecord();};
-const nativeRecordSetArmed=recordSetArmed;recordSetArmed=on=>{if(on&&!['select','node','bone'].includes(S.tool))setTool('select');nativeRecordSetArmed(on);mobileSyncRecord();};
+const nativeRecordSetArmed=recordSetArmed;recordSetArmed=on=>{if(on&&!['select','node','bone','gradient'].includes(S.tool))setTool('select');nativeRecordSetArmed(on);mobileSyncRecord();};
 const nativeRecordCapture=recordCapture;recordCapture=frame=>{nativeRecordCapture(frame);if(REC.running){mobile.recorded.add(frame);mobileSyncRecord();}};
 const nativeRecordBegin=recordBegin;recordBegin=()=>{if(!REC.running&&REC.live&&REC.drag?.started)mobile.recorded.clear();nativeRecordBegin();mobileSyncRecord();};
 const nativeRecordStop=recordStop;recordStop=()=>{const was=REC.running;nativeRecordStop();if(was){mobile.recordUntil=performance.now()+3000;setTimeout(mobileSyncRecord,3100);}mobileSyncRecord();};
-const nativeToast=toast;toast=(msg,options)=>nativeToast(String(msg).startsWith('Record: choose a start frame')?'REC ready: drag an object, selected anchors or a bone. Release to stop.':msg,options);
+const nativeToast=toast;toast=(msg,options)=>nativeToast(String(msg).startsWith('Record: choose a start frame')?'REC ready: drag an object, gradient, selected anchors or a bone. Release to stop.':msg,options);
 const nativeOnDown=onDown,nativeOnMove=onMove,nativeOnUp=onUp;
 onDown=e=>{
   if(S.tool==='bone')skeletonHoverAt(stagePt(e),false,true);
@@ -615,7 +615,7 @@ gradientPlus.onclick=()=>{
 };
 function mobileGradientButton(){
   const one=S.tool==='gradient'&&!S.playing&&singleSel();
-  if(!one||!gradEditing(one.o)||getLayer(one.lid).locked){
+  if(REC.armed||!one||!gradEditing(one.o)||getLayer(one.lid).locked){
     gradientPlus.hidden=true;S.gradientAdd=null;return;
   }
   if(S.gradientAdd!==one.id)S.gradientAdd=null;

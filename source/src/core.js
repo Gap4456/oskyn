@@ -2356,6 +2356,10 @@ function onionOutline(ctx,path,opt){
   const base=opt.strokeBase||ctx.getTransform(),outline=new Path2D();outline.addPath(path,base.inverse().multiply(ctx.getTransform()));
   const w=opt.onion.width||1,a=opt.tint?.a||.28;
   ctx.save();ctx.setTransform(base);ctx.setLineDash([]);ctx.lineCap='round';ctx.lineJoin='round';
+  if(opt.onion.gradientOutline){
+    ctx.strokeStyle=rgba(opt.tint.c,Math.min(.9,a*2));ctx.lineWidth=w*1.25;ctx.stroke(outline);
+    ctx.restore();return;
+  }
   for(const [color,width,alpha] of [['#ffffff',4,1.4],['#111111',2.5,1.7],[opt.tint?.c||'#6554c0',1.2,2.2]]){ctx.strokeStyle=rgba(color,Math.min(.85,a*alpha));ctx.lineWidth=w*width;ctx.stroke(outline);}
   ctx.restore();
 }
@@ -2476,8 +2480,9 @@ function drawObjRaw(ctx, o, opt, noOp) {
     tracePath(p, o.contours);
     if (o.fill) {
       const g = o.grad;
-      if (g && !opt.tint && Math.abs(g.m[0] * g.m[3] - g.m[1] * g.m[2]) > 1e-12) {
+      if (g && (!opt.tint || opt.onion?.gradients) && Math.abs(g.m[0] * g.m[3] - g.m[1] * g.m[2]) > 1e-12) {
         ctx.save();
+        if(opt.onion?.gradients&&opt.tint)ctx.globalAlpha*=opt.tint.a;
         ctx.clip(p, o.nz ? 'nonzero' : 'evenodd');
         ctx.transform(g.m[0], g.m[1], g.m[2], g.m[3], g.m[4], g.m[5]);
         const gr = g.type === 'radial' ? ctx.createRadialGradient(0, 0, 0, 0, 0, 819.2) : ctx.createLinearGradient(-819.2, 0, 819.2, 0);
@@ -2501,7 +2506,8 @@ function drawObjRaw(ctx, o, opt, noOp) {
       outline.addPath(p,base.inverse().multiply(ctx.getTransform()));
       ctx.save(); ctx.setTransform(base); ctx.stroke(outline); ctx.restore();
     }
-    if(!o._softFill)onionOutline(ctx,p,opt);
+    if(!o._softFill)onionOutline(ctx,p,opt.onion?.gradients&&o.grad?
+      {...opt,onion:{...opt.onion,gradientOutline:true}}:opt);
   }
   ctx.restore();
 }
