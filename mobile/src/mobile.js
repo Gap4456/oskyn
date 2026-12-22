@@ -324,7 +324,7 @@ stage.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch')return;e.preventDefault();e.stopImmediatePropagation();stage.setPointerCapture(e.pointerId);stage.focus({preventScroll:true});mobileTouch.points.set(e.pointerId,e);
   if(mobileTouch.points.size===2){mobileStartPinch();return;}if(mobileTouch.points.size>2){mobileTouch.mode='blocked';return;}
   const tap=mobileTouch.lastTap;
-  if(tap&&!REC.armed&&performance.now()-tap.time<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<24){
+  if(tap&&S.tool!=='gradient'&&!REC.armed&&performance.now()-tap.time<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<24){
     mobileTouch.lastTap=null;mobileTouch.mode='double';mobileTouch.doubleAt=performance.now();
     const transform=mobile.transform;mobile.transform=true;try{onDbl(mobileEvent(e));}finally{mobile.transform=transform;}return;
   }
@@ -604,7 +604,33 @@ setTool('select');mobileSyncModifiers();mobileSyncRecord();requestAnimationFrame
 
 // Keep the ray count clear of the outer editing ring, including scaled stars.
 const mobileDrawStar=starDraw;
+const gradientPlus=document.createElement('button');
+gradientPlus.id='gradientPlus';gradientPlus.hidden=true;gradientPlus.type='button';
+gradientPlus.textContent='+';gradientPlus.setAttribute('aria-label','Add one gradient colour');
+document.body.appendChild(gradientPlus);
+gradientPlus.onclick=()=>{
+  const one=singleSel();if(!one)return;
+  S.gradientAdd=S.gradientAdd===one.id?null:one.id;
+  gradientPlus.setAttribute('aria-pressed',String(!!S.gradientAdd));invalidate();
+};
+function mobileGradientButton(){
+  const one=S.tool==='gradient'&&!S.playing&&singleSel();
+  if(!one||!gradEditing(one.o)||getLayer(one.lid).locked){
+    gradientPlus.hidden=true;S.gradientAdd=null;return;
+  }
+  if(S.gradientAdd!==one.id)S.gradientAdd=null;
+  gradientPlus.hidden=false;
+  gradientPlus.setAttribute('aria-pressed',String(!!S.gradientAdd));
+  const rect=stage.getBoundingClientRect(),safe=mobileSafe();
+  const pts=gradPts(one.o).map(q=>w2s(q.x,q.y));
+  const [x,y]=pts[0],left=safe.left+28,right=stageW-safe.right-28;
+  const top=safe.top+86,bottom=Math.max(top,stageH-safe.bottom-100);
+  const candidates=[[0,-56],[-56,0],[56,0],[0,56],[-48,-48],[48,48]].map(([u,v])=>[clamp(x+u,left,right),clamp(y+v,top,bottom)]);
+  const [a,b]=candidates.find(([u,v])=>pts.every(([px,py])=>Math.hypot(u-px,v-py)>40))||candidates[0];
+  gradientPlus.style.left=rect.left+a-21+'px';gradientPlus.style.top=rect.top+b-21+'px';
+}
 starDraw=ctx=>{
+  mobileGradientButton();
   mobileDrawStar(ctx);
   if(S.playing||starCountHUD.style.display==='none')return;
   const one=starSelection();if(!one)return;
@@ -620,12 +646,13 @@ starDraw=ctx=>{
   const options=[...sides,[midX,cy-ry-14-h],[midX,cy+ry+14]];
   const obstacles=['mobileToolsToggle','mobilePropsToggle','projectToggle'].map(id=>$('#'+id).getBoundingClientRect());
   const clear=([x,y])=>x>=L&&x<=R&&y>=T&&y<=B&&!obstacles.some(b=>x+rect.left<b.right&&x+rect.left+w>b.left&&y+rect.top<b.bottom&&y+rect.top+h>b.top);
+  for(const [x,y] of sides)for(const offset of [-1,1])options.push([x,clamp(y+offset*(h+42),T,B)]);
   const corners=[[L,T],[R,T],[L,B],[R,B]];
   const distance=([x,y])=>Math.hypot((cx-clamp(cx,x,x+w))/(rx||1),(cy-clamp(cy,y,y+h))/(ry||1));
   const [x,y]=options.find(clear)||corners.filter(clear).sort((a,b)=>distance(b)-distance(a))[0]||[R,T];
-  const [dx,dy]=S.starHudOffsets?.get(one.id)||[0,0];
-  starCountHUD.style.left=rect.left+clamp(x+dx,L,R)+'px';
-  starCountHUD.style.top=rect.top+clamp(y+dy,T,B)+'px';
+
+  starCountHUD.style.left=rect.left+clamp(x,L,R)+'px';
+  starCountHUD.style.top=rect.top+clamp(y,T,B)+'px';
 };
 
 // Keep rotation available without exposing resize and pivot targets on tiny artwork.

@@ -875,7 +875,7 @@ tlC.addEventListener('contextmenu', (e) => {
 /* ---------- playback ---------- */
 let playRAF = 0, lastT = 0, acc = 0;
 const PLAY_ICO = '<path d="M4 2.5v11l9-5.5z"/>', PAUSE_ICO = '<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>';
-function setPlayIcon() { $('#playIco').innerHTML = S.playing ? PAUSE_ICO : PLAY_ICO; $('#pPlay').setAttribute('aria-label', S.playing ? 'Stop' : 'Play'); }
+function setPlayIcon() { document.body.classList.toggle('timeline-playing',S.playing);if(S.playing)hideGradientPopup(); $('#playIco').innerHTML = S.playing ? PAUSE_ICO : PLAY_ICO; $('#pPlay').setAttribute('aria-label', S.playing ? 'Stop' : 'Play'); }
 function startPlay() {
   if (REC.armed) recordSetArmed(false);
   if (S.playing) return;
@@ -1020,15 +1020,39 @@ function gsSync(gr,one){
   }
   d.querySelector('.gx').disabled=stops.length<=2;
 }
+let gradientPicking=false;
 function hideGradientPopup(){
+  gradientPicking=false;
   const pop=$('#gradientPopup');
-  if(pop&&!pop.hidden){pop.hidden=true;$('#gStrip').after($('#gstops'));}
+  if(pop&&!pop.hidden){pop.style.visibility='';pop.hidden=true;$('#gStrip').after($('#gstops'));}
+}
+function applyGradientSwatch(value){
+  const input=$('#gstops .gc');
+  input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
 }
 function showGradientPopup(d){
   const pop=$('#gradientPopup'),r=stage.getBoundingClientRect(),[x,y]=w2s(d.start.x,d.start.y);
-  pop.prepend($('#gstops'));pop.hidden=false;
-  pop.style.left=clamp(r.left+x-pop.offsetWidth/2,4,innerWidth-pop.offsetWidth-4)+'px';
-  pop.style.top=clamp(r.top+y>pop.offsetHeight+55?r.top+y-pop.offsetHeight-45:r.top+y+35,4,innerHeight-pop.offsetHeight-4)+'px';
+  const recent=window.gradientProjectColours?.()||[];
+  const colors=[...new Set([...recent.filter(Boolean).reverse(),'#FF5656','#FF9733','#FFE054','#70DC60','#4698FF','#9850DE','#FFFFFF','#B8B8B8','#111111','#854632','#FF8ABD','#58E4DF'])].slice(0,12);
+  const swatches=$('#gradientSwatches');swatches.replaceChildren();
+  for(const hex of colors){
+    const button=document.createElement('button');button.type='button';button.title=hex;
+    button.style.backgroundColor=hex;button.setAttribute('aria-label','Use '+hex);
+    button.onclick=()=>applyGradientSwatch(hex);swatches.appendChild(button);
+  }
+  S.gradientAdd=null;
+  pop.insertBefore($('#gstops'),pop.lastChild);pop.hidden=false;
+  const w=pop.offsetWidth,h=pop.offsetHeight,X=r.left+x,Y=r.top+y;
+  const above=Y-h-24,below=Y+24;
+  let left=X-w/2,top=above;
+  if(above<6){
+    if(X+w+30<innerWidth){left=X+24;top=Y-h/2;}
+    else if(X-w>30){left=X-w-24;top=Y-h/2;}
+    else top=below+h<=innerHeight-6||Y<innerHeight/2?below:above;
+  }
+  pop.style.left=clamp(left,6,innerWidth-w-6)+'px';
+  pop.style.top=clamp(top,6,innerHeight-h-6)+'px';
 }
 window.gsSync = () => gsSync();
 function refreshSelectionActions(sels){
@@ -1293,10 +1317,26 @@ function bindProps() {
   });
   const strip=$('#gStrip'),popup=document.createElement('div');
   popup.id='gradientPopup';popup.hidden=true;
-  popup.innerHTML='<button class="btn" type="button" style="width:100%;margin-top:8px">Done</button>';
+  popup.innerHTML='<div id="gradientSwatches"></div><div class="gsActions"><button type="button" class="btn" id="gradientSample">Pick colour</button><button type="button" class="btn primary">Done</button></div>';
   document.body.appendChild(popup);
-  popup.lastChild.onclick=hideGradientPopup;
+  popup.lastChild.lastChild.onclick=hideGradientPopup;
+  $('#gradientSample').onclick=()=>{
+    gradientPicking=true;popup.style.visibility='hidden';
+    toast('Tap the drawing to sample a colour');
+  };
   document.addEventListener('pointerdown',e=>{
+    if(gradientPicking){
+      popup.style.visibility='';gradientPicking=false;
+      if(e.target===stage){
+        e.stopImmediatePropagation();e.preventDefault();
+        try{
+          popup.style.visibility='hidden';
+          const hex=panelColourAt(e);if(hex)applyGradientSwatch(hex);
+        }catch{toast('Could not sample that colour.');}
+        finally{popup.style.visibility='';}
+        return;
+      }
+    }
     if(!popup.hidden&&!popup.contains(e.target)&&!e.target.closest('#kColorLab'))hideGradientPopup();
   },true);
   document.addEventListener('keydown',e=>{if(!popup.hidden&&e.key==='Escape'&&!$('#kColorLab.on')){hideGradientPopup();e.stopImmediatePropagation();}},true);
@@ -2870,7 +2910,7 @@ function openSymbolPreview(){
   if(!S.edit.length)return;
   if(S.playing)stopPlay();if(REC.armed)recordSetArmed(false);endTextEdit(true);
   previewDocument=symbolPreviewDocument();$('#prevTitle').textContent='Preview · '+S.edit.at(-1).sym;
-  $('#prevErr').textContent='';$('#prev').classList.add('on');$('#prevFrame').setAttribute('allow','autoplay');
+  $('#prevErr').textContent='';hideGradientPopup();$('#prev').classList.add('on');$('#prevFrame').setAttribute('allow','autoplay');
   $('#prevFrame').srcdoc=previewHTML(previewDocument);
 }
 function openPreview() {
@@ -2879,7 +2919,7 @@ function openPreview() {
   if (S.playing) stopPlay();
   const fr = $('#prevFrame');
   $('#prevErr').textContent = '';
-  $('#prev').classList.add('on');
+  hideGradientPopup();$('#prev').classList.add('on');
   fr.setAttribute('allow', 'autoplay');
   fr.srcdoc = previewHTML(S.doc);
 }
@@ -4444,6 +4484,7 @@ init();
   }
   function apply(color){setSelected(color,true)}
   function saveAt(idx){const c=norm(selected);if(manual.includes(c)){toast('Color already exists in Custom.');return}if(idx<0||idx>=16){protest('Custom palette is full.');return}manual[idx]=c;persist();render()}
+  window.gradientProjectColours=usedColors;
   window.kroganSyncProjectPalette=()=>syncUsed();
   function close(){lab.classList.remove('on');target=null}
   function hsv(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(Math.min(k,4-k,1),0)))};return '#'+[f(5),f(3),f(1)].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()}

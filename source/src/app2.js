@@ -17,7 +17,7 @@ const TOOLS = [
   { id: 'deform', k: '', n: 'Deform frame (draw a rectangle, confirm, then drag its corners; vector paths and groups)', svg: '<path d="M3 7l14-5v16L3 13z"/>', cur: 'crosshair' },
   { id: 'mirror', k: 'M', n: 'Mirror (drag from toolbar or draw a frame; filled vector paths)', svg: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5L2 10l5 5zM13 5l5 5-5 5z"/>', cur: 'crosshair' },
   { id: 'bone', k: 'J', n: 'Bones (click to place a bone; hover a joint for actions)', svg: '<circle cx="4" cy="10" r="3" stroke-dasharray="3 2"/><circle cx="16" cy="10" r="3" stroke-dasharray="3 2"/><path d="M7 10h6" stroke-dasharray="2 2"/>', cur: 'crosshair' },
-  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; tap line to add colour)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
+  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; double-click line to add colour)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
   { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' },
   { id:'camera', k:'C', n:'Camera (drag to move, wheel to zoom)', svg:'<rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 8l5-3v10l-5-3z"/>', cur:'move' },
 ];
@@ -111,7 +111,7 @@ function cameraGuide(){
 }
 function setTool(id) {
   if(id==='camera'&&S.edit.length){protest('Exit symbol editing to use Camera.');return;}
-  if(id!==S.tool){clearProtest();S.multiNodeRefs=[];}
+  if(id!==S.tool){S.gradientAdd=null;hideGradientPopup();clearProtest();S.multiNodeRefs=[];}
   if(id!=='dropper'){panelPicker=false;document.body.classList.remove('screen-pick-fallback');}
   if(S.drag?.type==='skeleton'&&id!==S.tool){if(S.drag.started)commit();S.drag=null;}
   if (S.pen && id !== 'pen') finishPen(false);
@@ -413,13 +413,7 @@ function onUp(e) {
     
     C.freeBind.clear();
     if (d.type === 'pan') { const t = TOOLS.find((x) => x.id === S.tool); stage.style.cursor = S.space ? 'grab' : t.cur; }
-    if(d.type==='grad'&&!d.started&&e.type!=='pointercancel'){
-      if(performance.now()-d.downAt>=400)showGradientPopup(d);
-      else if(d.touch){
-        const colour=$('#gstops .gc');
-        try{if(colour.showPicker)colour.showPicker();else colour.click();}catch{showGradientPopup(d);}
-      }else setTimeout(()=>$('#gstops .gc')?.click(),0);
-    }
+    if(d.type==='grad'&&d.touch&&!d.started&&e.type!=='pointercancel'&&performance.now()-d.downAt>=370)showGradientPopup(d);
     if (d.type === 'marquee') marqueeUp(d);
     if (d.type === 'node-marquee') kNodeMarqueeUp(d);
     if ((d.type === 'star' || d.type === 'arc-mouth' || d.type === 'node' || d.type === 'curve-bend' || d.type === 'grad' || d.type === 'rig' || d.type === 'skeleton' || d.type === 'bone-limit' || d.type === 'kgrad-create') && d.started) { commit(); }
@@ -486,7 +480,17 @@ function onDbl(e) {
     if(h?.o.kind==='clip'){clearProtest();e.preventDefault();enterSym(h.o.sym);return;}
   }
   if (S.tool === 'node') {nodeDbl(p);return;}
-  if (S.tool === 'gradient') return;
+  if (S.tool === 'gradient') {
+    const one=singleSel();
+    if(!one||!gradEditing(one.o)||getLayer(one.lid).locked||document.body.classList.contains('oskyn-mobile'))return;
+    const hit=gradHit(one.o,p.sx,p.sy);
+    if(hit)showGradientPopup({start:hit});
+    else if(gradDown(e,p,one,true)){
+      const d=S.drag;S.drag=null;
+      if(d?.fresh)selectColourPoint(d.i);
+    }
+    return;
+  }
   if (S.tool === 'select') {
     const h = hitAt(p.w.x, p.w.y, 5);
     if (h && h.o.kind === 'text') startTextEdit(null, { lid: h.lid, id: h.id });
@@ -875,7 +879,7 @@ function starFinish(p){
 function starHUD(){
   if(starCountHUD)return;
   const box=starCountHUD=document.createElement('div');box.id='starCountHUD';box.style.cssText='position:fixed;z-index:30;width:64px;padding:3px;background:var(--panel);border:1px solid var(--accent);border-radius:4px;display:none;box-sizing:border-box;';
-  const grip=document.createElement('div');grip.title='Move star count controls';grip.setAttribute('aria-label','Move star count controls');grip.style.cssText='height:13px;cursor:grab;background:radial-gradient(circle,currentColor 1.5px,transparent 2px) center/10px 6px;opacity:.6;touch-action:none;';
+  const grip=document.createElement('div');grip.title='Move star count controls';grip.setAttribute('aria-label','Move star count controls');grip.style.cssText='height:4px;cursor:grab;background:radial-gradient(circle,currentColor 1px,transparent 1.5px) center/7px 4px;opacity:.6;touch-action:none;';
   const input=starCountInput=document.createElement('input');input.addEventListener('blur',()=>invalidate());input.type='number';input.min='3';input.max='64';input.step='1';input.title='Star rays / cog teeth';input.setAttribute('aria-label','Star rays / cog teeth');input.style.cssText='width:100%;height:29px;box-sizing:border-box;';box.append(grip,input);document.body.appendChild(box);
   box.addEventListener('pointerdown',e=>e.stopPropagation());box.addEventListener('dblclick',e=>e.stopPropagation());
   input.addEventListener('change',()=>{const one=starSelection(),n=Math.round(+input.value);if(!one||!Number.isFinite(n)||n<3||n>64||REC.armed){invalidate();return;}if(n===one.o.star.points)return;pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);const o=findEditable(one.lid,one.id);o.star.points=n;o.contours=[C.starContour(o.star)];commit();});
@@ -1801,18 +1805,18 @@ function drawGradHandles(ctx, o) {
   }
   ctx.restore();
 }
-function gradHit(o, sx, sy) {
-  let best=null,distance=9;
+function gradHit(o, sx, sy, radius=9) {
+  let best=null,distance=radius;
   for(const q of gradPts(o)){
     const [x,y]=w2s(q.x,q.y),d=Math.hypot(x-sx,y-sy);
     if(d<=distance){distance=d;best=q;}
   }
   return best;
 }
-function gradDown(e, p, one) {
+function gradDown(e, p, one, add=false) {
   const o = one.o;
   if (!gradEditing(o)) return false;
-  const hit = gradHit(o, p.sx, p.sy);
+  const hit = gradHit(o, p.sx, p.sy,e.pointerType==='touch'?(add?5:20):9);
   if (hit) {
     if (hit.id === 's' && e.altKey && o.grad.stops.length > 2) {
       pushUndo(); C.ensureEditable(getLayer(one.lid), S.frame);
@@ -1822,7 +1826,7 @@ function gradDown(e, p, one) {
     S.drag = { type: 'grad', part: hit.id, axis:hit.axis, downAt:performance.now(), touch:e.pointerType==='touch', i: hit.i, lid: one.lid, id: one.id, start: p.w, started: false };
     return true;
   }
-  /* click on the gradient line: add a stop there */
+  if(!add)return false;
   const pts = gradPts(o), g = o.grad, rad = g.type === 'radial';
   const A=pts.find(q=>q.id===(rad?'c':'a')),a=w2s(A.x,A.y);
   let nearest=null;
@@ -1891,7 +1895,8 @@ let kGradSelected = null;
 function kroganGradDown(e,p) {
   const current = singleSel();
   if (current && !getLayer(current.lid).locked && gradEditing(current.o)) {
-    if(gradDown(e,p,current)){
+    if(gradDown(e,p,current,S.gradientAdd===current.id)){
+      S.gradientAdd=null;
       const d=S.drag;
       if(d?.type==='grad'){
         const index=d.part==='s'?d.i:['a','c'].includes(d.part)?0:current.o.grad.stops.length-1;

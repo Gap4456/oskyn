@@ -144,7 +144,12 @@ svg { display: block; }
 .gsHead .gx{margin-left:auto}
 .gsLine input[type=range]{flex:1;min-width:24px;width:0;margin:0}
 .gsActions{flex-wrap:wrap;margin:8px 0}
-#gradientPopup{position:fixed;z-index:80;width:min(252px,95vw);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 28px #0004}
+body:is(.timeline-playing,:has(#prev.on)) :is(#starCountHUD,#gradientPlus,#gradientPopup){visibility:hidden!important}
+#gradientSwatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-bottom:9px}
+#gradientSwatches button{height:30px;min-width:0;border:1px solid #8887;border-radius:6px;cursor:pointer}
+#gradientSwatches button:hover{outline:2px solid var(--accent)}
+#gradientPopup .gsActions{margin:8px 0 0;justify-content:space-between}
+#gradientPopup{max-height:calc(100dvh - 12px);overflow:auto;position:fixed;z-index:80;width:min(252px,95vw);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 28px #0004}
 #gradientPopup[hidden]{display:none}
 #gradientPopup .btn{min-height:32px}
 .oskyn-mobile #gStrip{height:30px;margin:18px 14px}
@@ -734,7 +739,7 @@ body.oskyn-mobile:has(#mobilePanel-tools:not([hidden])) #starCountHUD { visibili
 #mobileToolsToggle { width:42px; font-size:21px; }
 @media(max-width:350px){ #mobileTop button { font-size:10px; } }
 body.oskyn-mobile #starCountHUD input { font-size:16px; }
-body.oskyn-mobile #starCountHUD > div { height:20px !important; }
+body.oskyn-mobile #starCountHUD > div { display:none !important; }
 #mobilePanel-timeline .mobile-panel-head { min-height:44px; }
 #mobilePanel-timeline .mobile-panel-head strong { font-size:14px; }
 #mobilePanel-timeline .mobile-panel-head button { height:44px; min-width:46px; font-size:19px; }
@@ -764,6 +769,10 @@ body.oskyn-mobile #tlRuler,#mobileKeyArrows output { touch-action:none; -webkit-
 #mobileKeyArrows output { background:var(--playhead); color:white; line-height:36px; }
 #mobileFramePeek { position:fixed; z-index:20000; pointer-events:none; padding:4px; background:var(--panel); color:var(--fg); border-radius:10px; box-shadow:0 3px 16px #0005; text-align:center; font:bold 12px/20px sans-serif; }
 #mobileFramePeek canvas { display:block; border-radius:6px; }
+
+#gradientPlus{position:fixed;z-index:29;width:42px;height:42px;padding:0;border-radius:50%;border:2px solid var(--accent);background:var(--panel);color:var(--accent);font:26px/1 sans-serif;box-shadow:0 2px 6px #0003;touch-action:manipulation}
+#gradientPlus[aria-pressed=true]{background:var(--accent);color:var(--accent-fg)}
+body:has(.mobile-panel:not([hidden])) #gradientPlus{visibility:hidden}
 
 </style>
 <script>
@@ -6695,7 +6704,7 @@ const TOOLS = [
   { id: 'deform', k: '', n: 'Deform frame (draw a rectangle, confirm, then drag its corners; vector paths and groups)', svg: '<path d="M3 7l14-5v16L3 13z"/>', cur: 'crosshair' },
   { id: 'mirror', k: 'M', n: 'Mirror (drag from toolbar or draw a frame; filled vector paths)', svg: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5L2 10l5 5zM13 5l5 5-5 5z"/>', cur: 'crosshair' },
   { id: 'bone', k: 'J', n: 'Bones (click to place a bone; hover a joint for actions)', svg: '<circle cx="4" cy="10" r="3" stroke-dasharray="3 2"/><circle cx="16" cy="10" r="3" stroke-dasharray="3 2"/><path d="M7 10h6" stroke-dasharray="2 2"/>', cur: 'crosshair' },
-  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; tap line to add colour)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
+  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; double-click line to add colour)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
   { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' },
   { id:'camera', k:'C', n:'Camera (drag to move, wheel to zoom)', svg:'<rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 8l5-3v10l-5-3z"/>', cur:'move' },
 ];
@@ -6789,7 +6798,7 @@ function cameraGuide(){
 }
 function setTool(id) {
   if(id==='camera'&&S.edit.length){protest('Exit symbol editing to use Camera.');return;}
-  if(id!==S.tool){clearProtest();S.multiNodeRefs=[];}
+  if(id!==S.tool){S.gradientAdd=null;hideGradientPopup();clearProtest();S.multiNodeRefs=[];}
   if(id!=='dropper'){panelPicker=false;document.body.classList.remove('screen-pick-fallback');}
   if(S.drag?.type==='skeleton'&&id!==S.tool){if(S.drag.started)commit();S.drag=null;}
   if (S.pen && id !== 'pen') finishPen(false);
@@ -7091,13 +7100,7 @@ function onUp(e) {
     
     C.freeBind.clear();
     if (d.type === 'pan') { const t = TOOLS.find((x) => x.id === S.tool); stage.style.cursor = S.space ? 'grab' : t.cur; }
-    if(d.type==='grad'&&!d.started&&e.type!=='pointercancel'){
-      if(performance.now()-d.downAt>=400)showGradientPopup(d);
-      else if(d.touch){
-        const colour=$('#gstops .gc');
-        try{if(colour.showPicker)colour.showPicker();else colour.click();}catch{showGradientPopup(d);}
-      }else setTimeout(()=>$('#gstops .gc')?.click(),0);
-    }
+    if(d.type==='grad'&&d.touch&&!d.started&&e.type!=='pointercancel'&&performance.now()-d.downAt>=370)showGradientPopup(d);
     if (d.type === 'marquee') marqueeUp(d);
     if (d.type === 'node-marquee') kNodeMarqueeUp(d);
     if ((d.type === 'star' || d.type === 'arc-mouth' || d.type === 'node' || d.type === 'curve-bend' || d.type === 'grad' || d.type === 'rig' || d.type === 'skeleton' || d.type === 'bone-limit' || d.type === 'kgrad-create') && d.started) { commit(); }
@@ -7164,7 +7167,17 @@ function onDbl(e) {
     if(h?.o.kind==='clip'){clearProtest();e.preventDefault();enterSym(h.o.sym);return;}
   }
   if (S.tool === 'node') {nodeDbl(p);return;}
-  if (S.tool === 'gradient') return;
+  if (S.tool === 'gradient') {
+    const one=singleSel();
+    if(!one||!gradEditing(one.o)||getLayer(one.lid).locked||document.body.classList.contains('oskyn-mobile'))return;
+    const hit=gradHit(one.o,p.sx,p.sy);
+    if(hit)showGradientPopup({start:hit});
+    else if(gradDown(e,p,one,true)){
+      const d=S.drag;S.drag=null;
+      if(d?.fresh)selectColourPoint(d.i);
+    }
+    return;
+  }
   if (S.tool === 'select') {
     const h = hitAt(p.w.x, p.w.y, 5);
     if (h && h.o.kind === 'text') startTextEdit(null, { lid: h.lid, id: h.id });
@@ -7553,7 +7566,7 @@ function starFinish(p){
 function starHUD(){
   if(starCountHUD)return;
   const box=starCountHUD=document.createElement('div');box.id='starCountHUD';box.style.cssText='position:fixed;z-index:30;width:64px;padding:3px;background:var(--panel);border:1px solid var(--accent);border-radius:4px;display:none;box-sizing:border-box;';
-  const grip=document.createElement('div');grip.title='Move star count controls';grip.setAttribute('aria-label','Move star count controls');grip.style.cssText='height:13px;cursor:grab;background:radial-gradient(circle,currentColor 1.5px,transparent 2px) center/10px 6px;opacity:.6;touch-action:none;';
+  const grip=document.createElement('div');grip.title='Move star count controls';grip.setAttribute('aria-label','Move star count controls');grip.style.cssText='height:4px;cursor:grab;background:radial-gradient(circle,currentColor 1px,transparent 1.5px) center/7px 4px;opacity:.6;touch-action:none;';
   const input=starCountInput=document.createElement('input');input.addEventListener('blur',()=>invalidate());input.type='number';input.min='3';input.max='64';input.step='1';input.title='Star rays / cog teeth';input.setAttribute('aria-label','Star rays / cog teeth');input.style.cssText='width:100%;height:29px;box-sizing:border-box;';box.append(grip,input);document.body.appendChild(box);
   box.addEventListener('pointerdown',e=>e.stopPropagation());box.addEventListener('dblclick',e=>e.stopPropagation());
   input.addEventListener('change',()=>{const one=starSelection(),n=Math.round(+input.value);if(!one||!Number.isFinite(n)||n<3||n>64||REC.armed){invalidate();return;}if(n===one.o.star.points)return;pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);const o=findEditable(one.lid,one.id);o.star.points=n;o.contours=[C.starContour(o.star)];commit();});
@@ -8479,18 +8492,18 @@ function drawGradHandles(ctx, o) {
   }
   ctx.restore();
 }
-function gradHit(o, sx, sy) {
-  let best=null,distance=9;
+function gradHit(o, sx, sy, radius=9) {
+  let best=null,distance=radius;
   for(const q of gradPts(o)){
     const [x,y]=w2s(q.x,q.y),d=Math.hypot(x-sx,y-sy);
     if(d<=distance){distance=d;best=q;}
   }
   return best;
 }
-function gradDown(e, p, one) {
+function gradDown(e, p, one, add=false) {
   const o = one.o;
   if (!gradEditing(o)) return false;
-  const hit = gradHit(o, p.sx, p.sy);
+  const hit = gradHit(o, p.sx, p.sy,e.pointerType==='touch'?(add?5:20):9);
   if (hit) {
     if (hit.id === 's' && e.altKey && o.grad.stops.length > 2) {
       pushUndo(); C.ensureEditable(getLayer(one.lid), S.frame);
@@ -8500,7 +8513,7 @@ function gradDown(e, p, one) {
     S.drag = { type: 'grad', part: hit.id, axis:hit.axis, downAt:performance.now(), touch:e.pointerType==='touch', i: hit.i, lid: one.lid, id: one.id, start: p.w, started: false };
     return true;
   }
-  /* click on the gradient line: add a stop there */
+  if(!add)return false;
   const pts = gradPts(o), g = o.grad, rad = g.type === 'radial';
   const A=pts.find(q=>q.id===(rad?'c':'a')),a=w2s(A.x,A.y);
   let nearest=null;
@@ -8569,7 +8582,8 @@ let kGradSelected = null;
 function kroganGradDown(e,p) {
   const current = singleSel();
   if (current && !getLayer(current.lid).locked && gradEditing(current.o)) {
-    if(gradDown(e,p,current)){
+    if(gradDown(e,p,current,S.gradientAdd===current.id)){
+      S.gradientAdd=null;
       const d=S.drag;
       if(d?.type==='grad'){
         const index=d.part==='s'?d.i:['a','c'].includes(d.part)?0:current.o.grad.stops.length-1;
@@ -12807,7 +12821,7 @@ tlC.addEventListener('contextmenu', (e) => {
 /* ---------- playback ---------- */
 let playRAF = 0, lastT = 0, acc = 0;
 const PLAY_ICO = '<path d="M4 2.5v11l9-5.5z"/>', PAUSE_ICO = '<path d="M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z"/>';
-function setPlayIcon() { $('#playIco').innerHTML = S.playing ? PAUSE_ICO : PLAY_ICO; $('#pPlay').setAttribute('aria-label', S.playing ? 'Stop' : 'Play'); }
+function setPlayIcon() { document.body.classList.toggle('timeline-playing',S.playing);if(S.playing)hideGradientPopup(); $('#playIco').innerHTML = S.playing ? PAUSE_ICO : PLAY_ICO; $('#pPlay').setAttribute('aria-label', S.playing ? 'Stop' : 'Play'); }
 function startPlay() {
   if (REC.armed) recordSetArmed(false);
   if (S.playing) return;
@@ -12952,15 +12966,39 @@ function gsSync(gr,one){
   }
   d.querySelector('.gx').disabled=stops.length<=2;
 }
+let gradientPicking=false;
 function hideGradientPopup(){
+  gradientPicking=false;
   const pop=$('#gradientPopup');
-  if(pop&&!pop.hidden){pop.hidden=true;$('#gStrip').after($('#gstops'));}
+  if(pop&&!pop.hidden){pop.style.visibility='';pop.hidden=true;$('#gStrip').after($('#gstops'));}
+}
+function applyGradientSwatch(value){
+  const input=$('#gstops .gc');
+  input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
 }
 function showGradientPopup(d){
   const pop=$('#gradientPopup'),r=stage.getBoundingClientRect(),[x,y]=w2s(d.start.x,d.start.y);
-  pop.prepend($('#gstops'));pop.hidden=false;
-  pop.style.left=clamp(r.left+x-pop.offsetWidth/2,4,innerWidth-pop.offsetWidth-4)+'px';
-  pop.style.top=clamp(r.top+y>pop.offsetHeight+55?r.top+y-pop.offsetHeight-45:r.top+y+35,4,innerHeight-pop.offsetHeight-4)+'px';
+  const recent=window.gradientProjectColours?.()||[];
+  const colors=[...new Set([...recent.filter(Boolean).reverse(),'#FF5656','#FF9733','#FFE054','#70DC60','#4698FF','#9850DE','#FFFFFF','#B8B8B8','#111111','#854632','#FF8ABD','#58E4DF'])].slice(0,12);
+  const swatches=$('#gradientSwatches');swatches.replaceChildren();
+  for(const hex of colors){
+    const button=document.createElement('button');button.type='button';button.title=hex;
+    button.style.backgroundColor=hex;button.setAttribute('aria-label','Use '+hex);
+    button.onclick=()=>applyGradientSwatch(hex);swatches.appendChild(button);
+  }
+  S.gradientAdd=null;
+  pop.insertBefore($('#gstops'),pop.lastChild);pop.hidden=false;
+  const w=pop.offsetWidth,h=pop.offsetHeight,X=r.left+x,Y=r.top+y;
+  const above=Y-h-24,below=Y+24;
+  let left=X-w/2,top=above;
+  if(above<6){
+    if(X+w+30<innerWidth){left=X+24;top=Y-h/2;}
+    else if(X-w>30){left=X-w-24;top=Y-h/2;}
+    else top=below+h<=innerHeight-6||Y<innerHeight/2?below:above;
+  }
+  pop.style.left=clamp(left,6,innerWidth-w-6)+'px';
+  pop.style.top=clamp(top,6,innerHeight-h-6)+'px';
 }
 window.gsSync = () => gsSync();
 function refreshSelectionActions(sels){
@@ -13225,10 +13263,26 @@ function bindProps() {
   });
   const strip=$('#gStrip'),popup=document.createElement('div');
   popup.id='gradientPopup';popup.hidden=true;
-  popup.innerHTML='<button class="btn" type="button" style="width:100%;margin-top:8px">Done</button>';
+  popup.innerHTML='<div id="gradientSwatches"></div><div class="gsActions"><button type="button" class="btn" id="gradientSample">Pick colour</button><button type="button" class="btn primary">Done</button></div>';
   document.body.appendChild(popup);
-  popup.lastChild.onclick=hideGradientPopup;
+  popup.lastChild.lastChild.onclick=hideGradientPopup;
+  $('#gradientSample').onclick=()=>{
+    gradientPicking=true;popup.style.visibility='hidden';
+    toast('Tap the drawing to sample a colour');
+  };
   document.addEventListener('pointerdown',e=>{
+    if(gradientPicking){
+      popup.style.visibility='';gradientPicking=false;
+      if(e.target===stage){
+        e.stopImmediatePropagation();e.preventDefault();
+        try{
+          popup.style.visibility='hidden';
+          const hex=panelColourAt(e);if(hex)applyGradientSwatch(hex);
+        }catch{toast('Could not sample that colour.');}
+        finally{popup.style.visibility='';}
+        return;
+      }
+    }
     if(!popup.hidden&&!popup.contains(e.target)&&!e.target.closest('#kColorLab'))hideGradientPopup();
   },true);
   document.addEventListener('keydown',e=>{if(!popup.hidden&&e.key==='Escape'&&!$('#kColorLab.on')){hideGradientPopup();e.stopImmediatePropagation();}},true);
@@ -14802,7 +14856,7 @@ function openSymbolPreview(){
   if(!S.edit.length)return;
   if(S.playing)stopPlay();if(REC.armed)recordSetArmed(false);endTextEdit(true);
   previewDocument=symbolPreviewDocument();$('#prevTitle').textContent='Preview · '+S.edit.at(-1).sym;
-  $('#prevErr').textContent='';$('#prev').classList.add('on');$('#prevFrame').setAttribute('allow','autoplay');
+  $('#prevErr').textContent='';hideGradientPopup();$('#prev').classList.add('on');$('#prevFrame').setAttribute('allow','autoplay');
   $('#prevFrame').srcdoc=previewHTML(previewDocument);
 }
 function openPreview() {
@@ -14811,7 +14865,7 @@ function openPreview() {
   if (S.playing) stopPlay();
   const fr = $('#prevFrame');
   $('#prevErr').textContent = '';
-  $('#prev').classList.add('on');
+  hideGradientPopup();$('#prev').classList.add('on');
   fr.setAttribute('allow', 'autoplay');
   fr.srcdoc = previewHTML(S.doc);
 }
@@ -16376,6 +16430,7 @@ init();
   }
   function apply(color){setSelected(color,true)}
   function saveAt(idx){const c=norm(selected);if(manual.includes(c)){toast('Color already exists in Custom.');return}if(idx<0||idx>=16){protest('Custom palette is full.');return}manual[idx]=c;persist();render()}
+  window.gradientProjectColours=usedColors;
   window.kroganSyncProjectPalette=()=>syncUsed();
   function close(){lab.classList.remove('on');target=null}
   function hsv(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(Math.min(k,4-k,1),0)))};return '#'+[f(5),f(3),f(1)].map(n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()}
@@ -16758,7 +16813,7 @@ stage.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch')return;e.preventDefault();e.stopImmediatePropagation();stage.setPointerCapture(e.pointerId);stage.focus({preventScroll:true});mobileTouch.points.set(e.pointerId,e);
   if(mobileTouch.points.size===2){mobileStartPinch();return;}if(mobileTouch.points.size>2){mobileTouch.mode='blocked';return;}
   const tap=mobileTouch.lastTap;
-  if(tap&&!REC.armed&&performance.now()-tap.time<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<24){
+  if(tap&&S.tool!=='gradient'&&!REC.armed&&performance.now()-tap.time<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<24){
     mobileTouch.lastTap=null;mobileTouch.mode='double';mobileTouch.doubleAt=performance.now();
     const transform=mobile.transform;mobile.transform=true;try{onDbl(mobileEvent(e));}finally{mobile.transform=transform;}return;
   }
@@ -17038,7 +17093,33 @@ setTool('select');mobileSyncModifiers();mobileSyncRecord();requestAnimationFrame
 
 // Keep the ray count clear of the outer editing ring, including scaled stars.
 const mobileDrawStar=starDraw;
+const gradientPlus=document.createElement('button');
+gradientPlus.id='gradientPlus';gradientPlus.hidden=true;gradientPlus.type='button';
+gradientPlus.textContent='+';gradientPlus.setAttribute('aria-label','Add one gradient colour');
+document.body.appendChild(gradientPlus);
+gradientPlus.onclick=()=>{
+  const one=singleSel();if(!one)return;
+  S.gradientAdd=S.gradientAdd===one.id?null:one.id;
+  gradientPlus.setAttribute('aria-pressed',String(!!S.gradientAdd));invalidate();
+};
+function mobileGradientButton(){
+  const one=S.tool==='gradient'&&!S.playing&&singleSel();
+  if(!one||!gradEditing(one.o)||getLayer(one.lid).locked){
+    gradientPlus.hidden=true;S.gradientAdd=null;return;
+  }
+  if(S.gradientAdd!==one.id)S.gradientAdd=null;
+  gradientPlus.hidden=false;
+  gradientPlus.setAttribute('aria-pressed',String(!!S.gradientAdd));
+  const rect=stage.getBoundingClientRect(),safe=mobileSafe();
+  const pts=gradPts(one.o).map(q=>w2s(q.x,q.y));
+  const [x,y]=pts[0],left=safe.left+28,right=stageW-safe.right-28;
+  const top=safe.top+86,bottom=Math.max(top,stageH-safe.bottom-100);
+  const candidates=[[0,-56],[-56,0],[56,0],[0,56],[-48,-48],[48,48]].map(([u,v])=>[clamp(x+u,left,right),clamp(y+v,top,bottom)]);
+  const [a,b]=candidates.find(([u,v])=>pts.every(([px,py])=>Math.hypot(u-px,v-py)>40))||candidates[0];
+  gradientPlus.style.left=rect.left+a-21+'px';gradientPlus.style.top=rect.top+b-21+'px';
+}
 starDraw=ctx=>{
+  mobileGradientButton();
   mobileDrawStar(ctx);
   if(S.playing||starCountHUD.style.display==='none')return;
   const one=starSelection();if(!one)return;
@@ -17054,12 +17135,13 @@ starDraw=ctx=>{
   const options=[...sides,[midX,cy-ry-14-h],[midX,cy+ry+14]];
   const obstacles=['mobileToolsToggle','mobilePropsToggle','projectToggle'].map(id=>$('#'+id).getBoundingClientRect());
   const clear=([x,y])=>x>=L&&x<=R&&y>=T&&y<=B&&!obstacles.some(b=>x+rect.left<b.right&&x+rect.left+w>b.left&&y+rect.top<b.bottom&&y+rect.top+h>b.top);
+  for(const [x,y] of sides)for(const offset of [-1,1])options.push([x,clamp(y+offset*(h+42),T,B)]);
   const corners=[[L,T],[R,T],[L,B],[R,B]];
   const distance=([x,y])=>Math.hypot((cx-clamp(cx,x,x+w))/(rx||1),(cy-clamp(cy,y,y+h))/(ry||1));
   const [x,y]=options.find(clear)||corners.filter(clear).sort((a,b)=>distance(b)-distance(a))[0]||[R,T];
-  const [dx,dy]=S.starHudOffsets?.get(one.id)||[0,0];
-  starCountHUD.style.left=rect.left+clamp(x+dx,L,R)+'px';
-  starCountHUD.style.top=rect.top+clamp(y+dy,T,B)+'px';
+
+  starCountHUD.style.left=rect.left+clamp(x,L,R)+'px';
+  starCountHUD.style.top=rect.top+clamp(y,T,B)+'px';
 };
 
 // Keep rotation available without exposing resize and pivot targets on tiny artwork.

@@ -17,12 +17,21 @@ const {execFileSync}=require('node:child_process');
  const r=await p.locator('#stage').boundingBox();
  const tap=(x,y)=>mobile?p.touchscreen.tap(x+r.x,y+r.y):p.mouse.click(x+r.x,y+r.y);
  const stops=()=>p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs[0].grad.stops);
- await tap(170,261);assert.equal((await stops()).length,3);
- await tap(246,210);assert.equal((await stops()).length,4);
+ const add=async(x,y)=>{
+   if(mobile){await p.locator('#gradientPlus').tap();await tap(x,y);}
+   else await p.mouse.dblclick(r.x+x,r.y+y);
+ };
+ await tap(170,261);assert.equal((await stops()).length,2);
+ await add(170,261);assert.equal((await stops()).length,3);
+ await tap(246,210);assert.equal((await stops()).length,3);
+ await add(246,210);assert.equal((await stops()).length,4);
  if(!mobile){
    await p.mouse.move(r.x+170,r.y+261);await p.mouse.down();await p.mouse.move(r.x+170,r.y+238);await p.mouse.up();
    assert(Math.abs((await stops())[1].o-.274)<.01);
-   await tap(170,238);await p.waitForTimeout(100);assert(await p.locator('#kColorLab').isVisible());
+   await tap(170,238);assert(await p.locator('#gradientPopup').isHidden());
+   await p.mouse.dblclick(r.x+170,r.y+238);assert(await p.locator('#gradientPopup').isVisible());
+   const chip=p.locator('#gradientSwatches button').last();
+   await chip.click();assert.equal((await stops())[1].c.toLowerCase(),(await chip.getAttribute('title')).toLowerCase());
    await p.keyboard.press('Escape');
    await p.locator('#gReverse').click();assert.equal((await stops())[0].c,'#0000ff');
    await p.locator('#gAdd').click();assert.equal((await stops()).length,5);
@@ -32,6 +41,9 @@ const {execFileSync}=require('node:child_process');
    await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:170+r.x,y:261+r.y}]});
    await p.waitForTimeout(640);
    await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   assert(await p.locator('#gradientPopup').isVisible());
+   assert.equal(await p.locator('#gradientSwatches button').count(),12);
+   await p.locator('#gradientSample').tap();await tap(140,156);
    assert(await p.locator('#gradientPopup').isVisible());
    await p.locator('#gradientPopup .gx').tap();assert.equal((await stops()).length,3);
    await p.locator('#gradientPopup').getByText('Done').tap();

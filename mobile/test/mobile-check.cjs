@@ -237,6 +237,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await chooseTool('star');await stroke([240,140],[360,240]);
   const hud=p.locator('#starCountHUD');
   await hud.waitFor({state:'visible',timeout:2000});
+  assert(await hud.locator('div').isHidden());
+  await p.locator('#mobilePreview').tap();assert(await p.locator('#prev').isVisible());
+  assert(await hud.isHidden());
+  await p.locator('#prevClose').tap();await hud.waitFor({state:'visible',timeout:2000});
   const firstHud=await hud.boundingBox();assert(firstHud.x>360);
   await p.evaluate(()=>{M.S.view.z=1.2;M.refreshAll();});await p.waitForTimeout(100);
   assert((await hud.boundingBox()).x>firstHud.x);
