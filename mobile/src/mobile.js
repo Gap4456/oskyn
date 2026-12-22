@@ -275,16 +275,24 @@ onUp=e=>{nativeOnUp(mobileEvent(e));REC.held=false;mobileSyncRecord();};
 const mobileTouch={points:new Map(),mode:null,timer:0,hold:0,first:null,last:null,checkpoint:null,pinch:null,lastTap:null,doubleAt:0};
 function mobileCheckpoint(){
   const entries=S.edit.map(({sym,frame,layerId,timelineLeft,timelineTop})=>({sym,frame,layerId,timelineLeft,timelineTop})),doc=snap();entries.forEach((e,i)=>Object.assign(S.edit[i],e));
-  return {doc,entries,undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel),nodeSel:clone(S.nodeSel),nodeKeys:clone(S.kNodeSelection||[]),multiNodeRefs:clone(S.multiNodeRefs||[]),view:{...S.view},autoFit:S.autoFit,recorded:[...mobile.recorded]};
+  return {doc,entries,pen:S.pen?clone(S.pen):null,undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel),nodeSel:clone(S.nodeSel),nodeKeys:clone(S.kNodeSelection||[]),multiNodeRefs:clone(S.multiNodeRefs||[]),view:{...S.view},autoFit:S.autoFit,recorded:[...mobile.recorded]};
 }
 function mobileCancelSingle(){
   clearTimeout(mobileTouch.timer);clearTimeout(mobileTouch.hold);
   if(REC.live||REC.running){REC.held=false;recordFinishDrag();REC.takeId=null;REC.targetId=null;REC.baseLayer=null;REC.doc=null;REC.lastFrame=null;REC.lastPose=null;}
   const saved=mobileTouch.checkpoint;S.draw=null;S.drag=null;C.freeBind.clear();
-  if(saved){restoreSnap(saved.doc);saved.entries.forEach((entry,i)=>{if(S.edit[i])Object.assign(S.edit[i],entry);});H.stack=saved.undo;H.redo=saved.redo;S.sel=saved.sel;S.nodeSel=saved.nodeSel;S.kNodeSelection=saved.nodeKeys;S.multiNodeRefs=saved.multiNodeRefs;S.view=saved.view;S.autoFit=saved.autoFit;unsaved=saved.dirty;S.changeSerial=saved.serial;mobile.recorded=new Set(saved.recorded);$('#mFile').classList.toggle('dirty',unsaved);notifyDesktopDirty();refreshAll();}
+  if(saved){restoreSnap(saved.doc);S.pen=saved.pen;saved.entries.forEach((entry,i)=>{if(S.edit[i])Object.assign(S.edit[i],entry);});H.stack=saved.undo;H.redo=saved.redo;S.sel=saved.sel;S.nodeSel=saved.nodeSel;S.kNodeSelection=saved.nodeKeys;S.multiNodeRefs=saved.multiNodeRefs;S.view=saved.view;S.autoFit=saved.autoFit;unsaved=saved.dirty;S.changeSerial=saved.serial;mobile.recorded=new Set(saved.recorded);$('#mFile').classList.toggle('dirty',unsaved);notifyDesktopDirty();refreshAll();}
   REC.held=false;mobileTouch.checkpoint=null;mobileSyncRecord();
 }
 function mobileFreezeEvent(e){const frozen=mobileEvent(e,{shiftKey:e.shiftKey||mobileKey('Shift'),ctrlKey:e.ctrlKey||mobileKey('Control'),altKey:e.altKey||mobileKey('Alt')});mobileFrozenEvents.add(frozen);return frozen;}
+// Use screen pixels so the finger clearance stays constant at any zoom.
+function mobilePlacePen(e){
+  const offset=mobileTouch.penOffset,n=S.pen?.drag;
+  if(!offset||!n)return;
+  const {sx,sy}=stagePt(e);
+  const w=gridPoint(s2w(clamp(sx+offset.x,5,stage.clientWidth-5),clamp(sy+offset.y,5,stage.clientHeight-5)));
+  n.x=w.x;n.y=w.y;S.pen.hover=w;invalidate();
+}
 function mobileStartSingle(){
   if(mobileTouch.mode!=='pending')return;mobileTouch.checkpoint=mobileCheckpoint();mobileTouch.mode='single';onDown(mobileTouch.first);if(mobileTouch.last!==mobileTouch.first)onMove(mobileTouch.last);
 }
@@ -310,7 +318,16 @@ stage.addEventListener('pointerdown',e=>{
     mobileTouch.lastTap=null;mobileTouch.mode='double';mobileTouch.doubleAt=performance.now();
     const transform=mobile.transform;mobile.transform=true;try{onDbl(mobileEvent(e));}finally{mobile.transform=transform;}return;
   }
-  mobileTouch.first=mobileTouch.last=mobileFreezeEvent(e);mobileTouch.mode='pending';mobileTouch.timer=setTimeout(mobileStartSingle,80);
+  mobileTouch.penOffset=null;mobileTouch.first=mobileTouch.last=mobileFreezeEvent(e);mobileTouch.mode='pending';mobileTouch.timer=setTimeout(mobileStartSingle,80);
+  if(S.tool==='pen'){
+    mobileTouch.hold=setTimeout(()=>{
+      if(mobileTouch.mode!=='single'||!S.pen?.drag)return;
+      const {sx,sy}=stagePt(mobileTouch.last);
+      mobileTouch.penOffset=sy>=115?{x:0,y:-52}:{x:sx<stage.clientWidth/2?52:-52,y:0};
+      mobilePlacePen(mobileTouch.last);
+    },320);
+    return;
+  }
   mobileTouch.hold=setTimeout(()=>{
     if(['rotate','scale'].includes(S.drag?.type)||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
     mobileCancelSingle();const p=stagePt(e);if(S.tool==='bone'){skeletonHoverAt(p,false,true);skeletonMenuSync();}else {const hit=hitAt(p.w.x,p.w.y,8);if(hit){S.sel=[{lid:hit.lid,id:hit.id}];selectLayer(hit.lid,true);if(S.tool==='node'&&nodeEditable(hit.o)&&!hit.o.skin&&!hit.o.skel){const n=hitNodePart(hit.o,p.sx,p.sy);if(n?.part==='anchor'){S.nodeSel={ci:n.ci,ni:n.ni};S.kNodeSelection=[n.ci+':'+n.ni];}}refreshProps();invalidate();}mobileEditMenu({x:e.clientX,y:e.clientY});}mobileTouch.mode='menu';
@@ -318,15 +335,15 @@ stage.addEventListener('pointerdown',e=>{
 },{capture:true,passive:false});
 stage.addEventListener('pointermove',e=>{
   if(e.pointerType!=='touch')return;e.preventDefault();e.stopImmediatePropagation();if(!mobileTouch.points.has(e.pointerId))return;mobileTouch.points.set(e.pointerId,e);mobileTouch.last=mobileFreezeEvent(e);
-  if(mobileTouch.mode==='pinch'){mobileMovePinch();return;}if(!mobileTouch.first||mobileTouch.mode==='double')return;if(Math.hypot(e.clientX-mobileTouch.first.clientX,e.clientY-mobileTouch.first.clientY)>8)clearTimeout(mobileTouch.hold);if(mobileTouch.mode==='single')onMove(e);
+  if(mobileTouch.mode==='pinch'){mobileMovePinch();return;}if(!mobileTouch.first||mobileTouch.mode==='double')return;if(Math.hypot(e.clientX-mobileTouch.first.clientX,e.clientY-mobileTouch.first.clientY)>8)clearTimeout(mobileTouch.hold);if(mobileTouch.mode==='single'){if(mobileTouch.penOffset)mobilePlacePen(e);else onMove(e);}
 },{capture:true,passive:false});
 function mobileEndTouch(e){
   if(e.pointerType!=='touch')return;e.preventDefault();e.stopImmediatePropagation();if(!mobileTouch.points.has(e.pointerId))return;
   if(e.type==='pointercancel'){mobileTouch.lastTap=null;mobileCancelSingle();}
   else if(['pending','single'].includes(mobileTouch.mode)){
     const first=mobileTouch.first,short=performance.now()-first.timeStamp<350&&Math.hypot(e.clientX-first.clientX,e.clientY-first.clientY)<8;
-    mobileStartSingle();onUp(e);mobileTouch.checkpoint=null;
-    mobileTouch.lastTap=short?{time:performance.now(),x:e.clientX,y:e.clientY}:null;
+    mobileStartSingle();if(mobileTouch.penOffset)mobilePlacePen(e);onUp(e);mobileTouch.checkpoint=null;
+    mobileTouch.lastTap=short&&!mobileTouch.penOffset?{time:performance.now(),x:e.clientX,y:e.clientY}:null;
   }else mobileTouch.lastTap=null;
   mobileTouch.points.delete(e.pointerId);clearTimeout(mobileTouch.timer);clearTimeout(mobileTouch.hold);if(mobileTouch.points.size)mobileTouch.mode='blocked';else {mobileTouch.mode=null;mobileTouch.first=null;mobileTouch.last=null;mobileTouch.pinch=null;}
 }

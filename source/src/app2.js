@@ -1217,7 +1217,7 @@ function penDown(e, p) {
     if (Math.hypot(f.x - w.x, f.y - w.y) * S.view.z < 9) { finishPen(true); return; }
   }
   const n = { x: w.x, y: w.y, ix: 0, iy: 0, ox: 0, oy: 0 };
-  P.nodes.push(n); P.drag = n;
+  P.nodes.push(n); P.drag = n; P.removed=[]; updateHistoryButtons(); invalidate();
 }
 function penMove(w) {
   const P = S.pen;
@@ -1228,7 +1228,7 @@ function penMove(w) {
 function penUp() { if (S.pen) S.pen.drag = null; }
 function finishPen(closed) {
   const P = S.pen;
-  S.pen = null;
+  S.pen = null; updateHistoryButtons();
   if (!P) return;
   let nodes = P.nodes;
   if (nodes.length >= 2) {
@@ -1243,7 +1243,7 @@ function finishPen(closed) {
   C.recenter(o);
   addObject(o);
 }
-function cancelPen() { S.pen = null; invalidate(); }
+function cancelPen() { S.pen = null; updateHistoryButtons(); invalidate(); }
 function drawPenPreview(ctx) {
   const P = S.pen;
   if (!P.nodes.length) return;

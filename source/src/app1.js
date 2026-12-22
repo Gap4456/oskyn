@@ -559,9 +559,21 @@ function restoreSnap(str) {
   if(singleSel()?.o.star&&S.tool==='node')setTool('select');
   refreshAll();
 }
-function undo() { if (REC.armed) recordSetArmed(false); if (!H.stack.length) return; markDirty(); H.redo.push(snap()); restoreSnap(H.stack.pop()); updateHistoryButtons(); }
-function redo() { if (REC.armed) recordSetArmed(false); if (!H.redo.length) return; markDirty(); H.stack.push(snap()); restoreSnap(H.redo.pop()); updateHistoryButtons(); }
-function updateHistoryButtons() { for(const id of ['#bUndo','#pUndo'])$(id).disabled = !H.stack.length; for(const id of ['#bRedo','#pRedo'])$(id).disabled = !H.redo.length; }
+// Keep unfinished Pen edits separate from document snapshots.
+function penHistory(forward) {
+  const pen=S.pen;
+  if(!pen)return false;
+  const removed=pen.removed ||= [];
+  if(forward){
+    if(removed.length)pen.nodes.push(removed.pop());
+  }else if(pen.nodes.length)removed.push(pen.nodes.pop());
+  else {cancelPen();return false;}
+  pen.drag=null;
+  updateHistoryButtons();invalidate();return true;
+}
+function undo() { if(penHistory(false))return; if (REC.armed) recordSetArmed(false); if (!H.stack.length) return; markDirty(); H.redo.push(snap()); restoreSnap(H.stack.pop()); updateHistoryButtons(); }
+function redo() { if(penHistory(true))return; if (REC.armed) recordSetArmed(false); if (!H.redo.length) return; markDirty(); H.stack.push(snap()); restoreSnap(H.redo.pop()); updateHistoryButtons(); }
+function updateHistoryButtons() { for(const id of ['#bUndo','#pUndo'])$(id).disabled = !S.pen?.nodes.length && !H.stack.length; for(const id of ['#bRedo','#pRedo'])$(id).disabled = S.pen ? !S.pen.removed?.length : !H.redo.length; }
 /* push undo once per gesture (a drag, a slider sweep, a typed value) */
 function beginEditOnce() { if (!editGesture) { pushUndo(); editGesture = true; } }
 ['pointerup', 'change', 'blur'].forEach((ev) => window.addEventListener(ev, () => { editGesture = false; }, true));
