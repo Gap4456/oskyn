@@ -1810,7 +1810,62 @@ function morphImageMask(A,B,p) {
   const closing=nodes.pop();nodes[0].ix=closing.ix;nodes[0].iy=closing.iy;
   return [{closed:true,nodes}];
 }
+// Interpolate gradient axes in a rotating basis. Direct matrix interpolation
+// would collapse both axes halfway through a half-turn.
+function gradientMatrix(a,b,t){
+  if(!a||!b)return (a||b)?.slice();
+  const basis=m=>{
+    const angle=Math.atan2(m[1],m[0]),c=Math.cos(angle),s=Math.sin(angle);
+    return [angle,Math.hypot(m[0],m[1]),m[2]*c+m[3]*s,m[3]*c-m[2]*s];
+  };
+  const x=basis(a),y=basis(b),delta=y[0]-x[0];
+  const angle=x[0]+t*Math.atan2(Math.sin(delta),Math.cos(delta)),c=Math.cos(angle),s=Math.sin(angle);
+  const u=lerp(x[1],y[1],t),v=lerp(x[2],y[2],t),h=lerp(x[3],y[3],t);
+  return [u*c,u*s,v*c-h*s,v*s+h*c,lerp(a[4],b[4],t),lerp(a[5],b[5],t)];
+}
+function tweenGradient(a,b,t){
+  const ga=a.grad,gb=b.grad;
+  const mix=(x,y,p)=>({o:lerp(x.o,y.o,p),c:lerpHex(x.c,y.c,p),a:lerp(nz(x.a,1),nz(y.a,1),p)});
+  const stops=(obj,other)=>obj.grad?obj.grad.stops.slice().sort((x,y)=>x.o-y.o):
+    other.stops.map(s=>({o:s.o,c:obj.fill||s.c,a:1})).sort((x,y)=>x.o-y.o);
+  const x=stops(a,gb),y=stops(b,ga);
+  // Preserve every colour break, including both sides of hard edges.
+  function sample(list,j,o){
+    if(j===0)return list[0];
+    if(j===list.length)return list[j-1];
+    return mix(list[j-1],list[j],(o-list[j-1].o)/(list[j].o-list[j-1].o));
+  }
+  let result;
+  if(x.length===y.length)result=x.map((s,i)=>mix(s,y[i],t));
+  else{
+    result=[];
+    let i=0,j=0;
+    while(i<x.length||j<y.length){
+      const o=Math.min(x[i]?.o??Infinity,y[j]?.o??Infinity),ix=i,jy=j;
+      while(i<x.length&&x[i].o===o)i++;
+      while(j<y.length&&y[j].o===o)j++;
+      if(ix===i&&jy===j)break;
+      for(let k=0;k<Math.max(i-ix,j-jy);k++){
+        const left=ix===i?sample(x,i,o):x[Math.min(ix+k,i-1)];
+        const right=jy===j?sample(y,j,o):y[Math.min(jy+k,j-1)];
+        result.push({...mix(left,right,t),o});
+      }
+    }
+  }
+  return {type:(t<.5?ga||gb:gb||ga).type,stops:result,m:gradientMatrix(ga?.m,gb?.m,t)};
+}
 function lerpObj(a, b, p, mode, rot) {
+  const gradient=a.kind==='path'&&b.kind==='path'&&(a.grad||b.grad)&&
+    (!a.grad||a.grad.stops?.length)&&(!b.grad||b.grad.stops?.length);
+  if(gradient){
+    const out=lerpGeometry(a,b,p,mode,rot);
+    out.grad=tweenGradient(a,b,clamp(p,0,1));
+    out.fill=out.fill||b.fill||out.grad.stops[0].c;
+    return out;
+  }
+  return lerpGeometry(a,b,p,mode,rot);
+}
+function lerpGeometry(a,b,p,mode,rot){
   if(a.deformFrame||b.deformFrame){
     const out=clone(a);
     if(a.deformFrame&&b.deformFrame&&mode==='shape')out.deformFrame.quad=a.deformFrame.quad.map((q,i)=>q.map((v,j)=>lerp(v,b.deformFrame.quad[i][j],p)));
@@ -1884,9 +1939,6 @@ function lerpObj(a, b, p, mode, rot) {
   if (a.kind === 'text' && b.kind === 'text') { lerpPaint(o, a, b, p); return o; }
   if (a.kind === 'path' && b.kind === 'path') {
     lerpPaint(o, a, b, p);
-    if (a.grad && b.grad && a.grad.type === b.grad.type && a.grad.stops.length === b.grad.stops.length) {
-      o.grad = { type: a.grad.type, stops: a.grad.stops.map((s, i) => ({ o: lerp(s.o, b.grad.stops[i].o, p), c: lerpHex(s.c, b.grad.stops[i].c, p), a: lerp(nz(s.a, 1), nz(b.grad.stops[i].a, 1), p) })), m: a.grad.m && b.grad.m ? a.grad.m.map((v, i) => lerp(v, b.grad.m[i], p)) : (a.grad.m || b.grad.m) };
-    }
     if(o.skin)o.contours=o.skin.base;
     else if(mode==='shape'&&rectShapeMatches(a)&&rectShapeMatches(b)){
       const x=a.shapeRect,y=b.shapeRect,w=lerp(x.w,y.w,p),h=lerp(x.h,y.h,p),rmax=Math.min(w,h)/2;
@@ -2577,7 +2629,7 @@ function objSVG(o) {
   let defs = '', fillAttr;
   if (o.fill && o.grad) {
     const id = 'g' + (++_gid), g = o.grad;
-    const stops = g.stops.map((st) => '<stop offset="' + +st.o.toFixed(4) + '" stop-color="' + esc(st.c) + '" stop-opacity="' + +(st.a * nz(o.fa, 1)).toFixed(3) + '"/>').join('');
+    const stops = g.stops.slice().sort((x,y)=>x.o-y.o).map((st) => '<stop offset="' + +st.o.toFixed(4) + '" stop-color="' + esc(st.c) + '" stop-opacity="' + +(st.a * nz(o.fa, 1)).toFixed(3) + '"/>').join('');
     defs = g.type === 'radial'
       ? '<radialGradient id="' + id + '" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="819.2" gradientTransform="matrix(' + g.m.map((n) => +n.toFixed(6)).join(' ') + ')">' + stops + '</radialGradient>'
       : '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="-819.2" y1="0" x2="819.2" y2="0" gradientTransform="matrix(' + g.m.map((n) => +n.toFixed(6)).join(' ') + ')">' + stops + '</linearGradient>';

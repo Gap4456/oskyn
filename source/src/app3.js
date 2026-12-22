@@ -958,18 +958,42 @@ function pasteGradient() {
   }
   commit(); updateHistoryButtons();
 }
-let gsLast = null;
-function gsSync(gr, one) {
-  if (!gr) gsLast = null;
-  if (arguments.length === 0) { const o = singleSel(); let g = null; if (o) walkPaths(o.o, (p) => { if (!g) g = p.grad; }); gr = g; one = o; }
-  const box = $('#gradBox'); box.style.display = gr ? '' : 'none';
-  if (!gr) return;
-  const list = $('#gstops'), key = (one ? one.id : '') + ':' + gr.stops.length;
-  if (list.dataset.key !== key) {
-    list.dataset.key = key; list.innerHTML = '';
-    gr.stops.forEach((st, i) => {
-      const d = document.createElement('div'); d.className = 'gs'; d.dataset.i = i;
-      d.innerHTML = '<input type="color" class="gc" aria-label="Stop colour"><input type="number" class="go" min="0" max="100" step="1" aria-label="Stop position in percent">%<input type="number" class="ga" min="0" max="100" step="1" aria-label="Stop opacity in percent" title="Opacity"><button type="button" class="gx btn" aria-label="Remove stop" title="Remove stop">\u00d7</button>';
+let gsIndex=0,gsOwner=null;
+function selectColourPoint(i){
+  gsIndex=i;
+  const one=singleSel();
+  if(one?.o.grad)kGradSelected={lid:one.lid,id:one.id,part:'s',i};
+  gsSync();invalidate();
+}
+function gsSync(gr,one){
+  if(!arguments.length){
+    const first=selEval()[0];one=singleSel();
+    if(first)walkPaths(first.o,p=>{if(!gr)gr=p.grad;});
+  }
+  $('#gradBox').style.display=gr?'':'none';
+  const owner=one?.id||S.sel[0]?.id;
+  if(gsOwner!==owner||!gr){gsOwner=owner;gsIndex=0;kGradSelected=null;hideGradientPopup();}
+  if(!gr)return;
+  const stops=gr.stops,list=$('#gstops'),bar=$('#gStrip');
+  if(!stops.length){$('#gradBox').style.display='none';hideGradientPopup();return;}
+  gsIndex=clamp(gsIndex,0,stops.length-1);
+  const css=stops.slice().sort((a,b)=>a.o-b.o).map(s=>s.c+Math.round(clamp(C.nz(s.a,1),0,1)*255).toString(16).padStart(2,'0')+' '+s.o*100+'%');
+  bar.style.backgroundImage='linear-gradient(to right,'+css.join(',')+'), repeating-conic-gradient(#ccc 0 25%,white 0 50%)';
+  if(bar.children.length!==stops.length){
+    bar.replaceChildren();
+    stops.forEach((s,i)=>{
+      const b=document.createElement('button');b.type='button';b.dataset.i=i;
+      b.setAttribute('aria-label','Colour point '+(i+1));bar.appendChild(b);
+    });
+  }
+  stops.forEach((s,i)=>{
+    const b=bar.children[i];b.style.left=s.o*100+'%';b.style.background=s.c;
+    b.setAttribute('aria-pressed',String(i===gsIndex));
+  });
+  if(!list.children.length){
+    const d=document.createElement('div');d.className='gs';
+    d.innerHTML='<div class="gsHead"><span>Colour</span><input type="color" class="gc" aria-label="Stop colour"><button type="button" class="gx btn" aria-label="Remove stop">Delete</button></div>'+
+      ['Position','Opacity'].map((name,i)=>'<div class="gsLine"><span>'+name+'</span><input type="range" min="0" max="100" aria-label="'+name+'"><input type="number" class="'+(i?'ga':'go')+'" min="0" max="100" step="1" aria-label="Stop '+name.toLowerCase()+' in percent">%</div>').join('');
       for(const input of d.querySelectorAll('.go,.ga')){
         const wrap=document.createElement('span');wrap.className='gs-number';input.before(wrap);wrap.appendChild(input);
         const arrows=document.createElement('span');arrows.className='gs-arrows';wrap.appendChild(arrows);
@@ -985,15 +1009,26 @@ function gsSync(gr, one) {
           button.addEventListener('dblclick',e=>e.preventDefault());arrows.appendChild(button);
         }
       }
-      list.appendChild(d);
-    });
+    list.appendChild(d);
   }
-  gr.stops.forEach((st, i) => {
-    const d = list.children[i]; if (!d) return;
-    const set = (cls, v) => { const el = d.querySelector(cls); if (el && document.activeElement !== el && el.value !== String(v)) el.value = v; };
-    set('.gc', st.c); set('.go', Math.round(st.o * 100)); set('.ga', Math.round(C.nz(st.a, 1) * 100));
-    d.querySelector('.gx').disabled = gr.stops.length <= 2;
-  });
+  const d=list.firstElementChild,st=stops[gsIndex];d.dataset.i=gsIndex;
+  d.querySelector('.gc').value=st.c;
+  for(const [i,name] of ['.go','.ga'].entries()){
+    const input=d.querySelector(name),v=Math.round((i?C.nz(st.a,1):st.o)*100);
+    if(document.activeElement!==input)input.value=v;
+    d.querySelectorAll('input[type=range]')[i].value=v;
+  }
+  d.querySelector('.gx').disabled=stops.length<=2;
+}
+function hideGradientPopup(){
+  const pop=$('#gradientPopup');
+  if(pop&&!pop.hidden){pop.hidden=true;$('#gStrip').after($('#gstops'));}
+}
+function showGradientPopup(d){
+  const pop=$('#gradientPopup'),r=stage.getBoundingClientRect(),[x,y]=w2s(d.start.x,d.start.y);
+  pop.prepend($('#gstops'));pop.hidden=false;
+  pop.style.left=clamp(r.left+x-pop.offsetWidth/2,4,innerWidth-pop.offsetWidth-4)+'px';
+  pop.style.top=clamp(r.top+y>pop.offsetHeight+55?r.top+y-pop.offsetHeight-45:r.top+y+35,4,innerHeight-pop.offsetHeight-4)+'px';
 }
 window.gsSync = () => gsSync();
 function refreshSelectionActions(sels){
@@ -1230,7 +1265,17 @@ function bindProps() {
   });
   /* gradient stop list */
   const gsBox = $('#gstops');
-  const gsEdit = (i, fn) => styleEdit({}, (p) => { if (p.grad && p.grad.stops[i]) fn(p.grad.stops[i], p); });
+  const gsEdit = (i, fn) => {
+    let next;
+    styleEdit({},p=>{
+      const stops=p.grad?.stops,st=stops?.[i];if(!st)return;
+      fn(st,p);
+      stops.sort((a,b)=>a.o-b.o);
+      next??=stops.indexOf(st);
+      if(p.fill)p.fill=stops[0].c;
+    });
+    if(next!=null&&next!==i)selectColourPoint(next);
+  };
   gsBox.addEventListener('input', (e) => {
     const row = e.target.closest('.gs'); if (!row) return; const i = +row.dataset.i, t = e.target;
     if (t.classList.contains('gc')) gsEdit(i, (st, p) => { st.c = t.value; if (i === 0) p.fill = t.value; });
@@ -1243,18 +1288,64 @@ function bindProps() {
   });
   gsBox.addEventListener('click', (e) => {
     const b = e.target.closest('.gx'); if (!b) return; const i = +b.closest('.gs').dataset.i;
-    styleEdit({}, (p) => { if (p.grad && p.grad.stops.length > 2) p.grad.stops.splice(i, 1); });
+    kGradSelected=null;
+    styleEdit({}, (p) => { if (p.grad && p.grad.stops.length > 2){p.grad.stops.splice(i,1);p.fill=p.grad.stops[0].c;} });
   });
-  on('#gAdd', 'click', () => {
-    styleEdit({}, (p) => {
-      if (!p.grad) return;
-      const s = p.grad.stops.slice().sort((a, b) => a.o - b.o); let bi = 0, bg = -1;
-      for (let i = 0; i < s.length - 1; i++) if (s[i + 1].o - s[i].o > bg) { bg = s[i + 1].o - s[i].o; bi = i; }
-      const t = (s[bi].o + s[bi + 1].o) / 2, col = gradColorAt(s, t);
-      p.grad.stops.push({ o: t, c: col.c, a: col.a }); p.grad.stops.sort((a, b) => a.o - b.o);
+  const strip=$('#gStrip'),popup=document.createElement('div');
+  popup.id='gradientPopup';popup.hidden=true;
+  popup.innerHTML='<button class="btn" type="button" style="width:100%;margin-top:8px">Done</button>';
+  document.body.appendChild(popup);
+  popup.lastChild.onclick=hideGradientPopup;
+  document.addEventListener('pointerdown',e=>{
+    if(!popup.hidden&&!popup.contains(e.target)&&!e.target.closest('#kColorLab'))hideGradientPopup();
+  },true);
+  document.addEventListener('keydown',e=>{if(!popup.hidden&&e.key==='Escape'&&!$('#kColorLab.on')){hideGradientPopup();e.stopImmediatePropagation();}},true);
+  const fraction=e=>{const r=strip.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width,0,1);};
+  let sliding=null;
+  strip.onpointerdown=e=>{
+    if(e.button!==0)return;
+    const b=e.target.closest('button');
+    if(b)selectColourPoint(+b.dataset.i);
+    else addColourPoint(fraction(e));
+    strip.setPointerCapture(e.pointerId);sliding={id:e.pointerId,x:e.clientX};
+  };
+  strip.onpointermove=e=>{
+    if(sliding?.id!==e.pointerId||Math.abs(e.clientX-sliding.x)<2&&!sliding.drag)return;
+    sliding.drag=true;gsEdit(gsIndex,s=>s.o=fraction(e));
+  };
+  strip.onlostpointercapture=()=>{sliding=null;};
+  strip.onclick=e=>{if(!e.detail&&e.target.matches('button'))selectColourPoint(+e.target.dataset.i);};
+  gsBox.addEventListener('input',e=>{
+    if(e.target.type!=='range')return;
+    const opacity=e.target.closest('.gsLine').querySelector('.ga');
+    gsEdit(gsIndex,s=>s[opacity?'a':'o']=+e.target.value/100);
+  });
+  function addColourPoint(pos){
+    let index;
+    styleEdit({},p=>{
+      if(!p.grad)return;
+      const s=p.grad.stops.sort((a,b)=>a.o-b.o);
+      let t=pos;
+      if(t==null){
+        let gap=-1;
+        for(let i=1;i<s.length;i++)if(s[i].o-s[i-1].o>gap){gap=s[i].o-s[i-1].o;t=s[i-1].o+gap/2;}
+      }
+      const point={o:t,...gradColorAt(s,t)};
+      s.push(point);s.sort((a,b)=>a.o-b.o);index??=s.indexOf(point);
     });
+    if(index!=null)selectColourPoint(index);
+  }
+  on('#gAdd','click',()=>addColourPoint());
+  on('#gReverse','click',()=>{
+    styleEdit({},p=>{
+      if(!p.grad)return;
+      const stops=p.grad.stops;
+      for(const s of stops)s.o=1-s.o;
+      stops.reverse().sort((a,b)=>a.o-b.o);p.fill=stops[0].c;
+    });
+    selectColourPoint(0);
   });
-  on('#gEdit', 'change', (e) => { S.style.gradEdit = e.target.checked; invalidate(); });
+  on('#gEdit', 'change', (e) => { S.style.gradEdit = e.target.checked; if(e.target.checked)setTool('gradient'); invalidate(); });
   const textEdit = (patch, tpatch) => {
     Object.assign(S.style, patch);
     const sel = S.sel.map((s) => ({ s, o: null }));

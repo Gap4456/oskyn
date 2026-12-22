@@ -135,6 +135,24 @@ svg { display: block; }
 .gs .gs-step { flex: 1; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: transparent; color: var(--mut); font-size: 10px; line-height: 10px; cursor: pointer; }
 .gs .gs-step:hover { background: var(--line); color: var(--fg); }
 
+#gStrip{height:24px;position:relative;margin:14px 12px 18px;background-size:100% 100%,12px 12px;border-radius:5px;box-shadow:0 0 0 1px var(--line);touch-action:none;cursor:copy}
+#gStrip button{position:absolute;top:50%;transform:translate(-50%,-50%);width:18px;height:26px;min-height:0;padding:0;border:2px solid white;border-radius:6px;box-shadow:0 0 0 1px #0007;cursor:ew-resize}
+#gStrip button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px;z-index:1}
+#gstops .gs{display:grid;gap:7px;color:var(--fg);font-size:12px}
+.gsHead,.gsLine,.gsActions{display:flex;align-items:center;gap:6px}
+.gsHead span,.gsLine>span:first-child{width:53px}
+.gsHead .gx{margin-left:auto}
+.gsLine input[type=range]{flex:1;min-width:24px;width:0;margin:0}
+.gsActions{flex-wrap:wrap;margin:8px 0}
+#gradientPopup{position:fixed;z-index:80;width:min(252px,95vw);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 8px 28px #0004}
+#gradientPopup[hidden]{display:none}
+#gradientPopup .btn{min-height:32px}
+.oskyn-mobile #gStrip{height:30px;margin:18px 14px}
+.oskyn-mobile #gStrip button{width:23px;height:34px;min-height:0}
+.oskyn-mobile #gstops .gs-step{min-height:0;padding:0}
+.oskyn-mobile #gstops .gs-number{width:58px;flex-basis:58px}
+.oskyn-mobile #gstops .gsLine,.oskyn-mobile #gstops input[type=range]{min-height:36px}
+.oskyn-mobile #gstops input.gc{height:36px;width:48px}
 #gAdd { white-space: nowrap; padding: 4px 8px; }
 .gchk { white-space: nowrap; display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mut); }
 .row { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px; margin-bottom: 6px; }

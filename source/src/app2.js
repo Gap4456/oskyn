@@ -17,7 +17,7 @@ const TOOLS = [
   { id: 'deform', k: '', n: 'Deform frame (draw a rectangle, confirm, then drag its corners; vector paths and groups)', svg: '<path d="M3 7l14-5v16L3 13z"/>', cur: 'crosshair' },
   { id: 'mirror', k: 'M', n: 'Mirror (drag from toolbar or draw a frame; filled vector paths)', svg: '<path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5L2 10l5 5zM13 5l5 5-5 5z"/>', cur: 'crosshair' },
   { id: 'bone', k: 'J', n: 'Bones (click to place a bone; hover a joint for actions)', svg: '<circle cx="4" cy="10" r="3" stroke-dasharray="3 2"/><circle cx="16" cy="10" r="3" stroke-dasharray="3 2"/><path d="M7 10h6" stroke-dasharray="2 2"/>', cur: 'crosshair' },
-  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; double-click line to add stop)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
+  { id: 'gradient', k: 'G', n: 'Gradient (drag across a filled path; tap line to add colour)', svg: '<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M5 12L15 8M5 15V5"/>', cur: 'crosshair' },
   { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' },
   { id:'camera', k:'C', n:'Camera (drag to move, wheel to zoom)', svg:'<rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 8l5-3v10l-5-3z"/>', cur:'move' },
 ];
@@ -413,6 +413,13 @@ function onUp(e) {
     
     C.freeBind.clear();
     if (d.type === 'pan') { const t = TOOLS.find((x) => x.id === S.tool); stage.style.cursor = S.space ? 'grab' : t.cur; }
+    if(d.type==='grad'&&!d.started&&e.type!=='pointercancel'){
+      if(performance.now()-d.downAt>=400)showGradientPopup(d);
+      else if(d.touch){
+        const colour=$('#gstops .gc');
+        try{if(colour.showPicker)colour.showPicker();else colour.click();}catch{showGradientPopup(d);}
+      }else setTimeout(()=>$('#gstops .gc')?.click(),0);
+    }
     if (d.type === 'marquee') marqueeUp(d);
     if (d.type === 'node-marquee') kNodeMarqueeUp(d);
     if ((d.type === 'star' || d.type === 'arc-mouth' || d.type === 'node' || d.type === 'curve-bend' || d.type === 'grad' || d.type === 'rig' || d.type === 'skeleton' || d.type === 'bone-limit' || d.type === 'kgrad-create') && d.started) { commit(); }
@@ -479,7 +486,7 @@ function onDbl(e) {
     if(h?.o.kind==='clip'){clearProtest();e.preventDefault();enterSym(h.o.sym);return;}
   }
   if (S.tool === 'node') {nodeDbl(p);return;}
-  if (S.tool === 'gradient') { kroganGradDouble(p); return; }
+  if (S.tool === 'gradient') return;
   if (S.tool === 'select') {
     const h = hitAt(p.w.x, p.w.y, 5);
     if (h && h.o.kind === 'text') startTextEdit(null, { lid: h.lid, id: h.id });
@@ -1751,6 +1758,9 @@ function gradPts(o) {
   if (rad) { out.push(Object.assign({ id: 'c' }, W(0, 0)), Object.assign({ id: 'r' }, W(GR, 0)), Object.assign({ id: 'y' }, W(0, GR))); }
   else out.push(Object.assign({ id: 'a' }, W(-GR, 0)), Object.assign({ id: 'b' }, W(GR, 0)));
   g.stops.forEach((s, i) => { if (s.o > 0.001 && s.o < 0.999) out.push(Object.assign({ id: 's', i, c: s.c }, rad ? W(s.o * GR, 0) : W(-GR + s.o * 2 * GR, 0))); });
+  if(rad)g.stops.forEach((s,i)=>{
+    if(s.o>0.001&&s.o<0.999)out.push({...W(0,s.o*GR),id:'s',axis:'y',i,c:s.c});
+  });
   return out;
 }
 function drawGradHandles(ctx, o) {
@@ -1770,15 +1780,34 @@ function drawGradHandles(ctx, o) {
     else {
       ctx.arc(p[0], p[1], q.id === 'y' ? 4 : 6, 0, Math.PI * 2);
       const first = q.id === 'a' || q.id === 'c', last = g.stops.slice().sort((a, b) => a.o - b.o);
-      ctx.fillStyle = q.id === 'a' || q.id === 'c' ? last[0].c : q.id === 'y' ? CSSV.accentFg : last[last.length - 1].c;
+      ctx.fillStyle = q.id === 'a' || q.id === 'c' ? last[0].c : last[last.length - 1].c;
     }
     ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = acc; ctx.stroke();
+  }
+  const selected=g.stops[gsIndex];
+  const drag=S.drag;
+  if(drag?.type==='grad'&&drag.touch&&drag.started&&selected&&S.cursorW){
+    const [x,y]=sc(S.cursorW),left=clamp(x-42,4,stage.clientWidth-88),top=y>125?y-78:y+50;
+    ctx.save();ctx.fillStyle=CSSV.panel;ctx.strokeStyle=acc;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.roundRect(left,top,84,34,10);ctx.fill();ctx.stroke();
+    ctx.fillStyle=selected.c;ctx.beginPath();ctx.arc(left+17,top+17,10,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='bold 14px sans-serif';ctx.fillStyle=CSSV.fg;
+    ctx.fillText(Math.round(selected.o*100)+'%',left+34,top+17);ctx.restore();
+  }
+  if(selected)for(const q of pts){
+    if(q.id==='s'?q.i!==gsIndex:Math.abs(selected.o-(['a','c'].includes(q.id)?0:1))>.001)continue;
+    const [x,y]=sc(q);ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);
+    ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=acc;ctx.lineWidth=2;ctx.stroke();
   }
   ctx.restore();
 }
 function gradHit(o, sx, sy) {
-  const pts = gradPts(o), near = (q) => { const p = w2s(q.x, q.y); return Math.hypot(p[0] - sx, p[1] - sy) <= 9; };
-  return pts.filter((q) => q.id === 's').find(near) || pts.find((q) => q.id !== 's' && near(q)) || null;
+  let best=null,distance=9;
+  for(const q of gradPts(o)){
+    const [x,y]=w2s(q.x,q.y),d=Math.hypot(x-sx,y-sy);
+    if(d<=distance){distance=d;best=q;}
+  }
+  return best;
 }
 function gradDown(e, p, one) {
   const o = one.o;
@@ -1790,23 +1819,30 @@ function gradDown(e, p, one) {
       const eo = findEditable(one.lid, one.id); if (!eo || !eo.grad) return true;
       eo.grad.stops.splice(hit.i, 1); commit(); return true;
     }
-    S.drag = { type: 'grad', part: hit.id, i: hit.i, lid: one.lid, id: one.id, start: p.w, started: false };
+    S.drag = { type: 'grad', part: hit.id, axis:hit.axis, downAt:performance.now(), touch:e.pointerType==='touch', i: hit.i, lid: one.lid, id: one.id, start: p.w, started: false };
     return true;
   }
   /* click on the gradient line: add a stop there */
   const pts = gradPts(o), g = o.grad, rad = g.type === 'radial';
-  const A = pts.find((q) => q.id === (rad ? 'c' : 'a')), B = pts.find((q) => q.id === (rad ? 'r' : 'b'));
-  const a = w2s(A.x, A.y), b = w2s(B.x, B.y), dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
-  if (L2 < 1) return false;
-  const t = ((p.sx - a[0]) * dx + (p.sy - a[1]) * dy) / L2;
-  if (t < 0 || t > 1 || Math.hypot(a[0] + dx * t - p.sx, a[1] + dy * t - p.sy) > 6) return false;
+  const A=pts.find(q=>q.id===(rad?'c':'a')),a=w2s(A.x,A.y);
+  let nearest=null;
+  for(const axis of rad?['r','y']:['b']){
+    const B=pts.find(q=>q.id===axis),b=w2s(B.x,B.y);
+    const dx=b[0]-a[0],dy=b[1]-a[1],length=dx*dx+dy*dy;
+    if(length<1)continue;
+    const t=((p.sx-a[0])*dx+(p.sy-a[1])*dy)/length;
+    const dist=Math.hypot(a[0]+dx*t-p.sx,a[1]+dy*t-p.sy);
+    if(t>0&&t<1&&dist<=(e.pointerType==='touch'?12:7)&&(!nearest||dist<nearest.dist))nearest={axis,t,dist};
+  }
+  if(!nearest)return false;
+  const {axis,t}=nearest;
   pushUndo(); C.ensureEditable(getLayer(one.lid), S.frame);
   const eo = findEditable(one.lid, one.id); if (!eo || !eo.grad) return true;
   const col = gradColorAt(eo.grad.stops, t);
   eo.grad.stops.push({ o: t, c: col.c, a: col.a });
   eo.grad.stops.sort((u, v) => u.o - v.o);
   const i = eo.grad.stops.findIndex((s) => s.o === t);
-  S.drag = { type: 'grad', part: 's', i, lid: one.lid, id: one.id, start: p.w, started: true, fresh: true };
+  S.drag = { type: 'grad', part: 's', axis, touch:e.pointerType==='touch', i, lid: one.lid, id: one.id, start: p.w, started: true, fresh: true };
   const eo2 = eo; S.drag.o = eo2; S.drag.inv = minv(matOf(eo2.t)); S.drag.m0 = eo2.grad.m.slice();
   commit();
   return true;
@@ -1814,7 +1850,7 @@ function gradDown(e, p, one) {
 function gradDrag(w) {
   const d = S.drag;
   if (!d.started) {
-    if (Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < 2) return;
+    if (Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < (d.touch?7:2)) return;
     pushUndo(); C.ensureEditable(getLayer(d.lid), S.frame);
     const o = findEditable(d.lid, d.id);
     if (!o || !o.grad) { S.drag = null; return; }
@@ -1831,26 +1867,36 @@ function gradDrag(w) {
     if (den < 1e-12 || Math.hypot(nx, ny) < 1e-6) return;
     const zr = (nx * m[0] + ny * m[1]) / den, zi = (ny * m[0] - nx * m[1]) / den;
     g.m = [nx, ny, m[2] * zr - m[3] * zi, m[2] * zi + m[3] * zr, m[4], m[5]];
-  } else if (d.part === 'y') g.m = [m[0], m[1], (l[0] - ctr[0]) / GR, (l[1] - ctr[1]) / GR, m[4], m[5]];
+  } else if (d.part === 'y') {
+    const x=(l[0]-ctr[0])/GR,y=(l[1]-ctr[1])/GR;
+    // Keep an editable ellipse even if this axis crosses the centre.
+    if(Math.abs(m[0]*y-m[1]*x)>1e-12)g.m=[m[0],m[1],x,y,m[4],m[5]];
+  }
   else if (d.part === 's') {
     let t;
-    if (g.type === 'radial') { const R = [m[0] * GR, m[1] * GR]; t = ((l[0] - ctr[0]) * R[0] + (l[1] - ctr[1]) * R[1]) / (R[0] * R[0] + R[1] * R[1]); }
+    if (g.type === 'radial') { const R = d.axis==='y'?[m[2]*GR,m[3]*GR]:[m[0]*GR,m[1]*GR]; t = ((l[0] - ctr[0]) * R[0] + (l[1] - ctr[1]) * R[1]) / (R[0] * R[0] + R[1] * R[1]); }
     else { const v = [P1[0] - P0[0], P1[1] - P0[1]]; t = ((l[0] - P0[0]) * v[0] + (l[1] - P0[1]) * v[1]) / (v[0] * v[0] + v[1] * v[1]); }
-    if (g.stops[d.i]) g.stops[d.i].o = Math.max(0, Math.min(1, t));
+    if(g.stops[d.i]&&Number.isFinite(t)){
+      const point=g.stops[d.i];point.o=clamp(t,.002,.998);
+      g.stops.sort((a,b)=>a.o-b.o);d.i=gsIndex=g.stops.indexOf(point);
+      if(kGradSelected)kGradSelected.i=d.i;
+    }
   }
   invalidate(); if (window.gsSync) window.gsSync();
 }
 
 
-/* KROGAN Gradient V1: single straight fill axis, no stroke changes. */
+/* Fill gradient selection is shared by the canvas and the colour strip. */
 let kGradSelected = null;
 function kroganGradDown(e,p) {
   const current = singleSel();
   if (current && !getLayer(current.lid).locked && gradEditing(current.o)) {
-    const handle = gradHit(current.o,p.sx,p.sy);
-    if (handle) {
-      kGradSelected = {lid:current.lid,id:current.id,part:handle.id,i:handle.i};
-      gradDown(e,p,current);
+    if(gradDown(e,p,current)){
+      const d=S.drag;
+      if(d?.type==='grad'){
+        const index=d.part==='s'?d.i:['a','c'].includes(d.part)?0:current.o.grad.stops.length-1;
+        selectColourPoint(index);
+      }
       return;
     }
   }
@@ -1858,6 +1904,7 @@ function kroganGradDown(e,p) {
   if (!hit || hit.o.kind !== 'path' || getLayer(hit.lid).locked) return;
   S.sel=[{lid:hit.lid,id:hit.id}]; selectLayer(hit.lid,true);
   const obj = hit.o;
+  if(obj.grad){refreshProps();invalidate();return;}
   if (!obj.fill && !obj.grad) { protest('Gradient needs a filled path.'); refreshProps(); return; }
   pushUndo(); C.ensureEditable(getLayer(hit.lid),S.frame);
   const o=findEditable(hit.lid,hit.id);
@@ -1869,7 +1916,7 @@ function kroganGradDown(e,p) {
   o.grad={type:'linear',stops:[{o:0,c:base,a:1},{o:1,c:base,a:0}],m:[(b[0]-a[0])/(2*GR),0,0,(b[0]-a[0])/(2*GR),(a[0]+b[0])/2,a[1]]};
   o.fill=base;
   S.drag={type:'kgrad-create',lid:hit.lid,id:hit.id,start:a,inv,started:true};
-  kGradSelected={lid:hit.lid,id:hit.id,part:'b'};
+  kGradSelected=null;
   refreshProps(); invalidate();
 }
 function kroganGradMove(w) {
@@ -1881,31 +1928,13 @@ function kroganGradMove(w) {
   o.grad.m=[dx/(2*GR),dy/(2*GR),-dy/(2*GR),dx/(2*GR),(a[0]+b[0])/2,(a[1]+b[1])/2];
   invalidate();
 }
-function kroganGradDouble(p) {
-  const one=singleSel();if(!one||!gradEditing(one.o)||getLayer(one.lid).locked)return;
-  const g=one.o.grad;if(g.type!=='linear')return;
-  const pts=gradPts(one.o),A=pts.find(q=>q.id==='a'),B=pts.find(q=>q.id==='b');
-  const a=w2s(A.x,A.y),b=w2s(B.x,B.y),dx=b[0]-a[0],dy=b[1]-a[1],len=dx*dx+dy*dy;
-  if(len<1)return;
-  const t=((p.sx-a[0])*dx+(p.sy-a[1])*dy)/len;
-  if(t<=0.005||t>=0.995||Math.hypot(a[0]+dx*t-p.sx,a[1]+dy*t-p.sy)>8)return;
-  pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);
-  const o=findEditable(one.lid,one.id);if(!o?.grad)return;
-  const col=gradColorAt(o.grad.stops,t);
-  o.grad.stops.push({o:t,c:col.c,a:col.a});o.grad.stops.sort((x,y)=>x.o-y.o);
-  kGradSelected={lid:one.lid,id:one.id,part:'s',i:o.grad.stops.findIndex(x=>x.o===t)};
-  commit();refreshProps();
-}
 function kroganGradDelete() {
   const q=kGradSelected,one=singleSel();
-  if(!q||!one||one.id!==q.id||one.lid!==q.lid||!one.o.grad)return false;
+  if(!q||!one||one.id!==q.id||one.lid!==q.lid||!one.o.grad||getLayer(q.lid).locked||one.o.grad.stops.length<=2||!one.o.grad.stops[q.i])return false;
   pushUndo();C.ensureEditable(getLayer(q.lid),S.frame);
   const o=findEditable(q.lid,q.id);if(!o?.grad)return false;
   const stops=o.grad.stops;
-  if(q.part==='s'&&stops.length>2&&stops[q.i])stops.splice(q.i,1);
-  else if(q.part==='a')stops[0].a=0;
-  else if(q.part==='b')stops[stops.length-1].a=0;
-  else return false;
+  stops.splice(q.i,1);o.fill=stops[0].c;
   kGradSelected=null;commit();refreshProps();return true;
 }
 /* ---------- bucket & eyedropper ---------- */
