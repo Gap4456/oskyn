@@ -16042,7 +16042,7 @@ function showBackupReminder(){
   const key='oskyn.hideBackupReminder';
   try{if(localStorage.getItem(key)==='1')return;}catch{}
   const body=openModal('Backup reminder',
-    '<p style="font-size:16px;line-height:1.45;margin:4px 0 12px"><strong>Back up your projects before opening them in Oskyn.</strong></p>'+
+    '<p style="font-size:16px;line-height:1.45;margin:4px 0 12px"><strong>Back up your projects before opening them in Oskyn!</strong></p>'+
     '<label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer">'+
     '<input id="skipBackupReminder" type="checkbox" style="width:20px;height:20px;margin:0">Don’t show this message again</label>',
     [{label:'Continue',primary:true,fn:()=>{
