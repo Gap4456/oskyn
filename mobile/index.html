@@ -188,7 +188,9 @@ body.screen-pick-fallback,body.screen-pick-fallback * { cursor:crosshair !import
 .lrow.mask .lname::after { content: ' ◐'; color: var(--accent); }
 .lrow.masked { padding-left: 20px; } .lrow.masked .lname::before { content: '⌞ '; color: var(--mut); }
 .lrow { height: 26px; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-bottom: 1px solid var(--line2); cursor: default; }
-.lrow.cur { background: var(--accent-soft); }
+.lrow.cur, .lrow.picked { background: var(--accent-soft); }
+.lrow.picked { box-shadow:inset 3px 0 var(--accent); font-weight:600; }
+.lrow.picked.cur { outline:1px solid var(--accent); outline-offset:-1px; }
 .lrow .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; padding: 0 4px; }
 .lrow input { height: 22px; font-family: var(--f-ui); }
 .lrow .ib { width: 22px; height: 22px; border: 0; background: none; border-radius: 4px; display: grid; place-items: center; color: var(--mut); flex: none; }
@@ -740,6 +742,10 @@ body.oskyn-mobile #pOnionOpt { order:-1; min-width:44px; }
 }
 #mobileEsc.picking { background:var(--accent); color:white; }
 #mobileAttach { width:100%; min-height:44px; margin-bottom:8px; font-weight:600; }
+body.oskyn-mobile #tlRuler,#mobileKeyArrows output { touch-action:none; -webkit-touch-callout:none; }
+#mobileKeyArrows output { background:var(--playhead); color:white; line-height:36px; }
+#mobileFramePeek { position:fixed; z-index:20000; pointer-events:none; padding:4px; background:var(--panel); color:var(--fg); border-radius:10px; box-shadow:0 3px 16px #0005; text-align:center; font:bold 12px/20px sans-serif; }
+#mobileFramePeek canvas { display:block; border-radius:6px; }
 
 </style>
 <script>
@@ -843,7 +849,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <button class="tbtn karrange" data-karrange="front" title="Bring to top of current layer (Ctrl+Shift+])" aria-label="Bring to top of current layer (Ctrl+Shift+])">F</button>
       <button class="tbtn karrange" data-karrange="group" title="Group selected objects (Ctrl+G)" aria-label="Group selected objects (Ctrl+G)">G</button>
       <button class="tbtn karrange" data-karrange="ungroup" title="Ungroup selected groups (Ctrl+Shift+G)" aria-label="Ungroup selected groups (Ctrl+Shift+G)">U</button>
-      <button class="tbtn karrange" id="bEditorHide" title="Hide selected objects or next front object (editor only)">H</button>
+      <button class="tbtn karrange" id="bEditorHide" title="Hide selected objects or next front object in the editor, preview and exports">H</button>
       <button class="tbtn karrange" id="bEditorShow" title="Show last hidden (right-click for Show all and outlines)">S</button>
       <button class="tbtn karrange" id="bSmart" aria-label="Smart Stroke" aria-pressed="false" title="Smart Stroke — select filled shapes to share a contour">Σ</button>
       <button class="tbtn karrange" id="attachPoint" aria-label="Attachment Point" aria-pressed="false" title="Attachment Point — follow a node or apply a static pose across keys">⊕</button>
@@ -970,7 +976,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div class="sec">
       <h3>Align <em id="alignInfo"></em></h3>
       <label class="chk" style="display:flex;gap:6px;margin:0 0 8px;align-items:center"><input type="checkbox" id="alignStage" checked> To stage</label>
-      <div class="mini" style="margin-bottom:8px"><button data-al="backcenter" title="Keep the backmost selected object fixed and centre the others on it">Centre on back object</button></div>
+      <div class="mini" style="margin-bottom:8px"><button data-al="backcenter" title="Keep the backmost selected object fixed and centre the others on it">Centre on back object</button><button data-al="backpivot" title="Keep the back object fixed and align the selected pivots to its pivot">Centre by pivot</button></div>
       <div class="mini"><button data-al="left">Left</button><button data-al="hcenter">Centre</button><button data-al="right">Right</button><button data-al="top">Top</button><button data-al="vcenter">Middle</button><button data-al="bottom">Bottom</button></div>
       <div class="mini" style="margin-top:6px"><button data-dist="h" title="Needs 3 or more objects">Distribute ↔</button><button data-dist="v" title="Needs 3 or more objects">Distribute ↕</button></div>
       <p class="hint" style="margin:6px 0 0">With several objects selected and “To stage” off, they align to each other.</p>
@@ -1168,6 +1174,22 @@ const nz = (v, d) => (v == null ? d : v);
 let _lib = {};            /* symbol library of the current document (name -> {layers, frames}) */
 let _mctx = null;
 let _ctxEl = null;        /* unwrapped elapsed frames of the enclosing clip (movie clips nested in clips keep playing) */         /* 2D context used to measure text */
+// Recognize standalone Movie Clip stops without evaluating project code.
+let exportStops=null;
+function movieRenderer(lib){
+  const stops=new Map();
+  for(const [name,clip] of Object.entries(lib||{})){
+    for(const layer of clip.layers||[])for(const key of layer.kfs||[]){
+      if(/^\s*this\.stop\s*\(\s*\)\s*;?\s*$/.test(key.script||''))
+        stops.set(name,Math.min(key.f,stops.get(name)??Infinity));
+    }
+  }
+  return draw=>{
+    const previous=exportStops;
+    try{exportStops=stops;return draw();}
+    finally{exportStops=previous;}
+  };
+}
 function setLib(l) { _lib = l || {}; }
 function setMeasure(c) { _mctx = c; }
 
@@ -2302,6 +2324,9 @@ function softAdaptiveContour(contour,scale){
   return {...contour,nodes};
 }
 const softAdaptiveCache=new WeakMap();
+// Keep original attachment anchors independent of adaptive drawing samples.
+const softAnchors=new WeakMap();
+function attachmentContours(o){return softAnchors.get(o.contours)||o.contours;}
 
 function softWithParts(o,contours,rig,adaptive=true) {
   const copy=Object.defineProperties({},Object.getOwnPropertyDescriptors(o));copy.contours=contours;delete copy.arc;delete copy.ellipseFrame;
@@ -2311,6 +2336,7 @@ function softWithParts(o,contours,rig,adaptive=true) {
     if(!clean){const scale=Math.min(...o.skin.bones.map(b=>Math.hypot(b.bx-b.ax,b.by-b.ay)));clean={contours:contours.map(c=>softAdaptiveContour(c,scale)),parts:softParts(o,contours,rig,true)};softAdaptiveCache.set(contours,clean);}
     copy.contours=clean.contours;parts=clean.parts;
   }else parts=softParts(o,contours,rig);
+  if(copy.contours!==contours&&softAnchors.has(contours))softAnchors.set(copy.contours,softAnchors.get(contours));
   if(parts)Object.defineProperty(copy,'_softParts',{value:parts,enumerable:false,configurable:true});else if(copy._softParts)delete copy._softParts;
   return copy;
 }
@@ -2389,7 +2415,9 @@ function softPoseObject(o,rig) {
     return [sx/total,sy/total];
   };
   const step=Math.max(.5,Math.min(...bones.map(b=>b.L))/8),epsilon=1e-4;
+  const anchors=[];
   const contours=skin.base.map((c,ci)=>{
+    const indices=[];
     const source=c.nodes,nodes=[],cnt=c.closed?source.length:source.length-1;
     for(let i=0;i<cnt;i++){
       const a=source[i],b=source[(i+1)%source.length],length=Math.hypot(a.ox,a.oy)+Math.hypot(b.x+b.ix-a.x-a.ox,b.y+b.iy-a.y-a.oy)+Math.hypot(b.ix,b.iy),N=skin.regions?skin.regions[ci][i].length-1:clamp(Math.ceil(length/step),1,32);
@@ -2397,11 +2425,15 @@ function softPoseObject(o,rig) {
       const sample=t=>{
         if(region){const point=bezPt(a,b,t),q=map(...point,influenceAt(t)),lo=Math.max(0,t-epsilon),hi=Math.min(1,t+epsilon),p0=map(...bezPt(a,b,lo),influenceAt(lo)),p1=map(...bezPt(a,b,hi),influenceAt(hi));return {x:q[0],y:q[1],vx:(p1[0]-p0[0])/((hi-lo)*3*N),vy:(p1[1]-p0[1])/((hi-lo)*3*N)};}
 const p=bezPt(a,b,t),q=map(...p),u=1-t,dx=3*(u*u*a.ox+2*u*t*(b.x+b.ix-a.x-a.ox)+t*t*(-b.ix)),dy=3*(u*u*a.oy+2*u*t*(b.y+b.iy-a.y-a.oy)+t*t*(-b.iy)),d0=map(p[0]-epsilon*dx,p[1]-epsilon*dy),d1=map(p[0]+epsilon*dx,p[1]+epsilon*dy);return {x:q[0],y:q[1],vx:(d1[0]-d0[0])/(2*epsilon*3*N),vy:(d1[1]-d0[1])/(2*epsilon*3*N)};};
+      indices.push(Math.max(0,nodes.length-1));
       for(let j=0;j<=N;j++){const p=sample(j/N);if(j===0&&nodes.length){nodes.at(-1).ox=p.vx;nodes.at(-1).oy=p.vy;continue;}nodes.push({x:p.x,y:p.y,ix:j?-p.vx:0,iy:j?-p.vy:0,ox:j<N?p.vx:0,oy:j<N?p.vy:0,s:j>0&&j<N,...(skin.adaptive&&((j===0&&softBaseCorner(source,i,c.closed))||(j===N&&softBaseCorner(source,(i+1)%source.length,c.closed)))?{softCorner:true}:{})});}
     }
     if(c.closed){const last=nodes.pop();nodes[0].ix=last.ix;nodes[0].iy=last.iy;}
+    if(!c.closed)indices.push(nodes.length-1);
+    anchors.push({...c,nodes:indices.map((j,i)=>({...source[i],...nodes[j]}))});
     return {closed:c.closed,nodes};
   });
+  softAnchors.set(contours,anchors);
   return finish(contours);
 }
 
@@ -3056,7 +3088,8 @@ function withClips(layer, i, t, objs) {
       /* Groups add no timeline: graphic modes and nested Movie Clip clocks
          use the enclosing layer's frame exactly as ungrouped instances do. */
       const el=Math.max(0,(o.mc&&_ctxEl!=null?_ctxEl:t)-start),first=o.mc?0:(o.first||0),mode=o.mc?'loop':o.mode;
-      const f=mode==='single'?first:mode==='once'?Math.min(first+el,n-1):(first+el)%n;
+      const stop=o.mc?exportStops?.get(o.sym):undefined;
+      const f=stop!=null?Math.min(el,stop):mode==='single'?first:mode==='once'?Math.min(first+el,n-1):(first+el)%n;
       const copy=Object.assign({},o);
       Object.defineProperty(copy,'_f',{value:f,enumerable:false});Object.defineProperty(copy,'_el',{value:el,enumerable:false});return copy;
     });
@@ -3108,10 +3141,41 @@ function resolveMirrors(objs,layer,t){
     const result={...o};Object.defineProperties(result,{children:{value:children,enumerable:false,configurable:true},mask:{value:[mask],enumerable:false,configurable:true}});return result;
   });
 }
+// Follow a different layer's evaluated tween without inheriting its rotation.
+// Read raw poses to avoid recursion if two layers reference one another.
+function followLayerNodes(objs,layer,t,scope){
+  if(!scope||!objs.some(o=>o.followNode))return objs;
+  return objs.map(o=>{
+    const ref=o.followNode;
+    if(!ref||t<ref.from||t>ref.to||!Array.isArray(ref.ids))return o;
+    const target=scope.find(l=>l.id===ref.layer);
+    if(!target)return o;
+    // Evaluate the rig before following its artwork, without re-entering followers.
+    let items=target===layer?objs:resolveSkeletonBinds(resolveBinds(evalLayerRaw(target,t)),target,t),m,path;
+    for(const id of ref.ids){
+      path=items.find((item,i)=>(item.id??i)===id);
+      if(!path)return o;
+      m=m?mmul(m,matOf(path.t)):matOf(path.t);
+      items=path.children||[];
+    }
+    if(path?.kind!=='path')return o;
+    const contours=attachmentContours(path),contour=contours[ref.ci];
+    const node=(ref.mid&&contours.flatMap(c=>c.nodes).find(n=>n.mid===ref.mid))||
+      (contour?.nodes.length===ref.count&&contour.nodes[ref.ni]);
+    if(!node)return o;
+    const [x,y]=mapply(m,node.x,node.y);
+    // Preserve non-enumerable symbol clocks. A new key captures the displayed pose.
+    const pose=Object.defineProperties({},Object.getOwnPropertyDescriptors(o));
+    delete pose.followNode;
+    pose.t={...o.t,x:o.t.x+x-ref.x,y:o.t.y+y-ref.y};
+    return pose;
+  });
+}
 function evalLayerObjs(layer,t) {
   const cache=renderEvalCache,scope=skeletonScopes.get(layer),rows=cache?.get(layer);
   if(rows){const hit=rows.find(r=>r.t===t&&r.el===_ctxEl&&r.lib===_lib&&r.scope===scope);if(hit)return hit.objs;}
-  const el=_ctxEl,lib=_lib,objs=resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t);
+  const el=_ctxEl,lib=_lib,poses=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
+  const objs=layer._outputHidden?.length?poses.filter(o=>!layer._outputHidden.includes(o.id)):poses;
   if(cache){const entry={t,el,lib,scope,objs};if(rows)rows.push(entry);else cache.set(layer,[entry]);}
   return objs;
 }
@@ -4807,10 +4871,10 @@ root.FCCore = {
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,
   skeletonGraph, skeletonPath, skeletonPinTargets, skeletonPinsValid, skeletonPosePinned,
   skeletonUnwrap, skeletonJointLimit, skeletonLimitDirection, skeletonApplyLimits,
-  poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
+  attachmentContours, poseNodePins, softGroups, softJointGroup, softOrder, softView, softValid, softBind, softPoseObject, softAdaptiveContour,
   setSkeletonScope, skeletonValid, skeletonBuild, skeletonFrame, skeletonOffsets, skeletonBoundPose, skeletonPoseObject,
   rigSolve, rigBuild, rigValid, boneFrame, bindBone, unbindBone, setRigGhost, settleBinds, freeBind, notGhost, resolveBinds, clearKeyframe, moveKeyframe, reverseFrames, moveKeyframes, setTweenAt, drawObj, hitObj, cameraAt, cameraMatrix, frameSVG, objSVG, quantize, lzw, gifWriter, parseNum, parseEdges, assembleLoops,
-  as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, setLib, setMeasure, kidsOf, layoutText
+  as1Looks, as1StripTypes, as1Prepare, importFLA, setImages, preloadImages, movieRenderer, setLib, setMeasure, kidsOf, layoutText
 };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -6276,13 +6340,18 @@ function onionPinsUI(){
 }
 
 function drawFrameObjs(ctx, f, opt) {
-  let entries=recordEntries(C.evalDoc(S.doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
+  const doc=opt?.editorZones||opt?.onion?S.doc:outputDocument(S.doc);
+  try {
+  let entries=recordEntries(C.evalDoc(doc,f,!!(opt&&(opt.ghosts||opt.onion))),f);
   if(opt?.onionCurrent)entries=entries.map(e=>({...e,objs:e.layer.mask?e.objs:e.objs.filter(o=>{if(o.invisMask)return true;const current=opt.onionCurrent.get(e.layer.id+':'+o.id);if(!current)return true;if(current.o===o)return false;current.signature??=JSON.stringify([current.o,current.o._f,current.o._el,current.o.mirror?current.o.children:null,current.o._mirrorCuts]);return current.signature!==JSON.stringify([o,o._f,o._el,o.mirror?o.children:null,o._mirrorCuts]);})}));
   if(opt?.editorZones||opt?.onion)entries=editorHiddenEntries(entries);
   if(opt?.editorZones)entries=skeletonZoneEntries(entries);
   C.drawUnits(ctx,entries,opt);
   if(opt?.onion&&S.tool==='bone')for(const e of entries)if(e.layer.visible!==false)for(const o of e.objs)if(o.skel){const scale=Math.max(Math.abs(o.t.sx),Math.abs(o.t.sy),.001),radius=3/(S.view.z*scale),contours=[...o.contours,...o.skel.nodes.map(n=>{const c=C.ellipseContour(radius,radius);for(const p of c.nodes){p.x+=n.x;p.y+=n.y;}return c;})];C.drawObj(ctx,{...o,skel:undefined,contours,fill:null,stroke:'#ffffff',sw:1/S.view.z,sa:1,op:1},opt);}
 
+  } finally {
+    if(doc!==S.doc){C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+  }
 }
 let stageChecks;
 function checkerFill(ctx, z) {
@@ -9892,6 +9961,33 @@ drawOverlay=function(ctx){
 function editorHideCloneLayer(from,to){
   for(const group of editorHideState().stack)for(const r of group.slice())if(r.lid===from&&!group.some(q=>q.lid===to&&q.id===r.id))group.push({...r,lid:to});
 }
+
+// Output-only layer copies keep hidden guides available for tween and rig evaluation.
+function outputDocument(doc,rootSymbol=S.edit.at(-1)?.sym){
+  const ps=projectSession(),hides=ps.items.find(p=>p.id===ps.active)?.editorHides;
+  if(!hides?.size)return doc;
+  const scopes=new Map();
+  for(const [path,state] of hides){
+    if(!state.stack.length)continue;
+    const sym=JSON.parse(path).at(-1);
+    if(!scopes.has(sym))scopes.set(sym,new Map());
+    const byLayer=scopes.get(sym);
+    for(const group of state.stack)for(const {lid,id} of group){
+      if(!byLayer.has(lid))byLayer.set(lid,new Set());
+      byLayer.get(lid).add(id);
+    }
+  }
+  if(!scopes.size)return doc;
+  function filtered(ls,sym){
+    const map=scopes.get(sym);
+    if(!map)return ls;
+    return ls.map(l=>map.has(l.id)?{...l,_outputHidden:[...map.get(l.id)]}:l);
+  }
+  const lib={...doc.lib};
+  for(const sym of scopes.keys())if(sym!==undefined&&lib[sym]?.layers)
+    lib[sym]={...lib[sym],layers:filtered(lib[sym].layers,sym)};
+  return {...doc,lib,layers:filtered(doc.layers,rootSymbol)};
+}
 /* Multi-object node editing. Legacy single-object and Record gestures retain
    their original handlers; node coordinates are scoped to an owning object. */
 function multiNodeEligible(o){return o?.kind==='path'&&!o.skin&&!o.skel&&!o.rig;}
@@ -11195,7 +11291,8 @@ const attachment=(()=>{
         const next=chain.concat(id);
         o.children.forEach((child,i)=>visit(child,m,next,i,root));
       }else if(o.kind==='path'){
-        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
+        if(o.skin)o={...o,contours:C.attachmentContours(o)};
+        paths.push(parent?{...o,id:JSON.stringify(chain.concat(id)),_attachmentIds:chain.concat(id),_attachmentRoot:root,_attachmentMatrix:mmul(parent,matOf(o.t))}:o);
       }
     }
     objects.forEach((o,i)=>{if(o.id!==exclude)visit(o,null,[],i);});
@@ -11210,14 +11307,14 @@ const attachment=(()=>{
       return toast('Select one object or group on an unlocked layer.');
     const source=C.kfAt(layer,S.frame)?.objs.find(o=>o.id===sel.id);
     if(!source)return toast('Start on an existing keyframe of the selected object.');
-    if(bound(source))return toast('Select an object without a bone binding.');
+    if(bound(source)&&!source.skin)return toast('Select an object without a bone binding.');
     const points=[];
     for(const l of layers().slice().reverse())if(l.visible){
       const visible=C.evalLayerObjs(l,S.frame).filter(o=>!editorObjectHidden(l.id,o.id));
       for(const o of attachmentPaths(visible,l===layer?source.id:null).reverse()){
         const m=pathMatrix(o),center=centerOf(o);
         o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>{
-          points.push({center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
+          points.push({type:o.skin?'Soft Body':o.skel?'Bone':'Path',ids:o._attachmentIds||[o.id],center,layer:l,id:o.id,ci,ni,contour:c,mid:n.mid,count:c.nodes.length,closed:c.closed,xy:mapply(m,n.x,n.y)});
         }));
       }
     }
@@ -11363,22 +11460,46 @@ const attachment=(()=>{
     const useRange=range?.layers.includes(layer);
     const from=useRange?range.a:frame,to=useRange?range.b:S.doc.frames-1;
     const field=(id,value)=>'<input type="number" id="'+id+'" min="1" max="'+S.doc.frames+'" value="'+(value+1)+'">';
+    const cross=point&&point.layer!==layer;
+    const end=(layer.kfs.find(k=>k.f>frame)?.f??S.doc.frames)-1;
+    const autoFollow=point&&(cross||point.type!=='Path')&&end>=to&&end>frame;
     const body=openModal('Attachment Point',
       '<label class="chk"><input type="checkbox" id="attachStatic" '+(!state.points.length?'checked disabled':'')+'> Static (no nodes)</label>'+
       '<p class="hint" id="attachHint"></p>'+
       '<div class="grid2" id="attachRange"><label>From '+field('attachFrom',from)+'</label><label>To '+field('attachTo',to)+'</label></div>'+
       '<div id="attachTracking"><label class="chk"><input type="checkbox" checked id="attachOffset"> Keep offset</label>'+
       '<p class="hint">Off snaps the pivot directly to the node.</p>'+
+      (point?'<p id="attachTarget" class="hint"></p><label class="chk"><input type="checkbox" id="attachFollow" '+(autoFollow?'checked':'')+'> Follow node every frame</label>':'')+
       '<label class="chk"><input type="checkbox" id="attachOrbit"> Orbit around target pivot</label>'+
       '<div id="orbitControls" hidden><label class="chk"><input type="checkbox" id="orbitSpin"> Rotate object with orbit</label>'+
       '<label>Extra rotation <output id="orbitDegrees"></output><input type="range" style="width:100%" min="-720" max="720" step="5" value="0" id="orbitAngle"></label>'+
       '<p class="hint" id="orbitInfo"></p></div>'+
       '<label class="chk"><input type="checkbox" checked id="attachSmart"> Smart tracking</label>'+
       '<p class="hint">Match contours when node IDs change. Ambiguous matches are skipped.</p></div>'+
-      '<p class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
+      '<p id="attachKeyHint" class="hint">Only existing keys on the selected object’s layer are updated. Positions stay editable.</p><p id="attachCount" role="status"></p>',
       [{label:'Cancel'},{label:'Apply',primary:true,keep:true,fn:()=>plan(true)}]);
     const fixed=$('#attachStatic'),action=$('#mFoot .primary');
+    if(source.skin){
+      fixed.disabled=true;
+      if(!state.points.length){body.textContent='Select another visible shape or bone as a target.';action.disabled=true;return;}
+      if(point){
+        $('#attachFollow').checked=true;$('#attachFollow').disabled=true;
+        $('#attachOrbit').disabled=true;
+      }
+    }
     const start=$('#attachFrom');
+    const follow=$('#attachFollow');
+    if(follow){
+      $('#attachTarget').textContent='Target · '+point.layer.name+' · '+point.type+(cross?'':' · same layer');
+      follow.oninput=()=>{if(follow.checked)$('#attachOrbit').checked=false;};
+      $('#attachOrbit').oninput=()=>{if($('#attachOrbit').checked)follow.checked=false;};
+    }
+    if(source.followNode&&!point){
+      const detach=document.createElement('button');
+      detach.className='btn';detach.textContent='Detach from node';
+      detach.onclick=()=>{pushUndo();delete source.followNode;closeModal();commit();};
+      body.prepend(detach);
+    }
     let nodeStart=from+1,staticStart=useRange?from+1:1;
     if(fixed.checked)start.value=staticStart;
     fixed.addEventListener('change',()=>{
@@ -11388,6 +11509,11 @@ const attachment=(()=>{
     });
     function plan(apply){
       const waiting=!fixed.checked&&!point;
+      const live=follow?.checked&&!fixed.checked;
+      $('#attachKeyHint').hidden=!!live;
+      $('#attachSmart').closest('label').hidden=!!live;
+      $('#attachSmart').closest('label').nextElementSibling.hidden=!!live;
+      $('#attachCount').style.color='';
       $('#attachRange').hidden=waiting;
       $('#attachRange').style.display=waiting?'none':'';
       $('#attachTracking').hidden=fixed.checked||waiting;
@@ -11413,11 +11539,24 @@ const attachment=(()=>{
         if(!apply||action.disabled)return;
         pushUndo();
         for(const {k,index} of targets){
-          const copy=clone(source);delete copy.orbitTween;
+          const copy=clone(source);delete copy.orbitTween;delete copy.followNode;
           if(index<0)k.objs.push(copy);else k.objs[index]=copy;
         }
         closeModal();commit();toast('Static pose applied to '+targets.length+' other keys.');
         return;
+      }
+      if(live){
+        $('#orbitControls').hidden=true;
+        $('#attachHint').textContent='Follow the target’s movement without rotating this object. No extra keys.';
+        const lo=Math.max(a,frame),hi=Math.min(b,end);
+        const valid=Number.isInteger(lo)&&Number.isInteger(hi)&&lo<=hi&&a>=0&&b<S.doc.frames;
+        action.disabled=!valid;
+        $('#attachCount').textContent=valid?'Follow frames '+(lo+1)+'–'+(hi+1)+' · Stops at the next key on this layer.':'Choose frames within this key.';
+        if(!valid||!apply)return;
+        const [x,y]=$('#attachOffset').checked?point.xy:pivot(source);
+        pushUndo();
+        source.followNode={layer:point.layer.id,ids:point.ids,ci:point.ci,ni:point.ni,mid:point.mid,count:point.count,x,y,from:lo,to:hi};
+        closeModal();commit();return;
       }
       const changes=[];
       const skipped=[];let estimated=0;
@@ -11497,7 +11636,7 @@ const attachment=(()=>{
       pushUndo();
       for(const {k,old,x,y,r,arc} of changes){
         const obj=old||clone(source);
-        obj.t.x=x;obj.t.y=y;
+        delete obj.followNode;obj.t.x=x;obj.t.y=y;
         if(arc){obj.t.r=r;obj.pivot=getPivot(obj);obj.orbitTween=arc;}
         else delete obj.orbitTween;
         if(!old)k.objs.push(obj);
@@ -11702,7 +11841,80 @@ function keepPlayheadVisible(reserve = 0) {
   if (x - tlScroll.scrollLeft < lw + 8) tlScroll.scrollLeft = Math.max(0, x - lw - 8);
   else if (x + CW * (1 + reserve) > tlScroll.scrollLeft + tlScroll.clientWidth) tlScroll.scrollLeft = x + CW * (1 + reserve) - tlScroll.clientWidth + 8;
 }
-function selectLayer(id, fromStage) {
+// Timeline layer selection is separate from stage objects and frame ranges.
+let pickedLayers=new Set(),layerAnchor=null;
+function paintLayerPick(){
+  for(const row of $$('#tlLayers .lrow')){
+    row.classList.toggle('picked',pickedLayers.size>1&&pickedLayers.has(getLayer(row.dataset.id)));
+  }
+}
+function pickLayerRow(l,e){
+  const ls=layers(),toggle=e.ctrlKey||e.metaKey;
+  const anchor=ls.includes(layerAnchor)?layerAnchor:curLayer();
+  if(!pickedLayers.size&&anchor)pickedLayers.add(anchor);
+  if(e.shiftKey&&anchor){
+    const a=ls.indexOf(anchor),b=ls.indexOf(l);
+    if(!toggle)pickedLayers.clear();
+    for(const item of ls.slice(Math.min(a,b),Math.max(a,b)+1))pickedLayers.add(item);
+    layerAnchor=anchor;
+  }else{
+    if(!toggle)pickedLayers.clear();
+    if(toggle&&pickedLayers.has(l)&&pickedLayers.size>1)pickedLayers.delete(l);
+    else pickedLayers.add(l);
+    layerAnchor=l;
+  }
+  S.fsel=null;
+  selectLayer((pickedLayers.has(l)?l:[...pickedLayers].at(-1)).id,false,true);
+  paintLayerPick();
+}
+function packLayerDialog(chosen){
+  const doc=S.doc,ls=layers(),top=ls.indexOf(chosen.at(-1)),selected=new Set(chosen);
+  if(S.playing||REC.armed)return toast('Stop playback and recording first.');
+  for(let i=0;i<ls.length-1;i++){
+    if(ls[i].masked&&selected.has(ls[i])!==selected.has(ls[i+1]))
+      return toast('Select the mask and all its masked layers together.');
+  }
+  const owners=new Map();
+  for(const l of ls)for(const k of l.kfs)for(const o of k.objs)owners.set(o.id,l);
+  for(const l of ls)for(const k of l.kfs)for(const o of k.objs){
+    if(o.followNode&&selected.has(l)!==selected.has(getLayer(o.followNode.layer)))
+      return toast('Include the follower and its target layer together.');
+    for(const link of [o.bind,o.sbind,...(o.nodePins||[])]){
+      if(link&&owners.has(link.to)&&selected.has(l)!==selected.has(owners.get(link.to)))
+        return toast('Include the linked rig and artwork layers together.');
+    }
+  }
+  const gaps=top-ls.indexOf(chosen[0])+1!==chosen.length;
+  const body=openModal('Convert to animated symbol',
+    '<label>Symbol name <input id="packName" maxlength="80" style="width:100%"></label>'+
+    '<p>'+chosen.length+' layers · '+doc.frames+' frames · One key on frame 1</p>'+
+    (gaps?'<p>Separate layers will be combined at the frontmost selected layer. This can change stacking order.</p>':'')+
+    (chosen.some(l=>l.kfs.some(k=>k.script||k.sound))?'<p>Frame scripts and sounds move inside the symbol. Check playback after conversion.</p>':'')+
+    '<label>Playback <select id="packMode"><option value="loop">Loop</option><option value="once">Play once</option><option value="single">Single frame</option></select></label>'+
+    '<p id="packError" role="alert"></p>',
+    [{label:'Cancel'},{label:'Convert',primary:true,keep:true,fn:()=>{
+      const name=input.value.trim();
+      if(!name||name in doc.lib){$('#packError').textContent='Enter a unique symbol name.';return;}
+      if(doc!==S.doc||ls!==layers()||chosen.some(l=>!ls.includes(l)))return closeModal();
+      const clip={id:uid(),kind:'clip',sym:name,mc:false,mode:$('#packMode').value,first:0,pv:[0,0],op:1,t:C.newT()};
+      const outer=C.mkLayer(name);outer.kfs[0].objs=[clip];
+      pushUndo();
+      doc.lib[name]={frames:doc.frames,layers:chosen};
+      // Preserve local coordinates, including motion paths, rigs and pivots.
+      ls.splice(top,1,outer);
+      for(let i=top-1;i>=0;i--)if(selected.has(ls[i]))ls.splice(i,1);
+      pickedLayers.clear();layerAnchor=null;S.layerId=outer.id;S.fsel=null;
+      S.sel=[{lid:outer.id,id:clip.id}];S.nodeSel=null;S.multiNodeRefs=[];
+      closeModal();refreshAll();renderLibrary(true);
+      toast('Created '+name+'. Double-click the symbol to edit its layers.');
+    }}]);
+  const input=body.querySelector('#packName'),base=chosen.length===1?chosen[0].name:'Animation';
+  let name=base,n=2;
+  while(name in doc.lib)name=base+' '+n++;
+  input.value=name;input.focus();input.select();
+}
+function selectLayer(id, fromStage, keepPick) {
+  if(!keepPick&&pickedLayers.size){pickedLayers.clear();layerAnchor=null;paintLayerPick();}
   if(!fromStage&&S.tool==='camera')setTool('select');
   if (S.layerId !== id) {
     S.layerId = id;
@@ -11744,6 +11956,7 @@ function buildLayerList() {
   const box = $('#tlLayers');
   box.textContent = '';
   const ls = layers();
+  if(!pickedLayers.has(curLayer())||[...pickedLayers].some(l=>!ls.includes(l))){pickedLayers.clear();layerAnchor=null;}
   for (let i = ls.length - 1; i >= 0; i--) {
     const l = ls[i];
     const row = document.createElement('div');
@@ -11756,12 +11969,24 @@ function buildLayerList() {
     const vis = row.querySelector('.vis'), lck = row.querySelector('.lck');
     vis.innerHTML = l.visible ? EYE : EYE_OFF; vis.classList.toggle('on', l.visible);
     lck.innerHTML = l.locked ? LOCK : UNLOCK; lck.classList.toggle('on', l.locked);
-    row.addEventListener('pointerdown', (e) => { if (e.target.closest('button') || e.target.tagName === 'INPUT') return; selectLayer(l.id); });
+    row.title='Ctrl-click to toggle · Shift-click for a range · Right-click to convert to symbol';
+    row.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button,input'))return;
+      pickLayerRow(l,e);
+    });
+    row.addEventListener('contextmenu',e=>{
+      if(e.target.closest('button,input'))return;
+      e.preventDefault();
+      if(!pickedLayers.has(l))pickLayerRow(l,{});
+      const chosen=layers().filter(item=>pickedLayers.has(item));
+      showMenu(null,[{label:chosen.length===1?'Convert layer to symbol':'Convert '+chosen.length+' layers to symbol',fn:()=>packLayerDialog(chosen)}],{x:e.clientX,y:e.clientY});
+    });
     vis.addEventListener('click', () => { pushUndo(); l.visible = !l.visible; if (!l.visible) pruneSel(); buildLayerList(); commit(); });
     lck.addEventListener('click', () => { pushUndo(); l.locked = !l.locked; buildLayerList(); commit(); });
     nm.addEventListener('dblclick', () => renameLayer(l, nm));
     box.appendChild(row);
   }
+  paintLayerPick();
   refreshAllLayerButtons();
 }
 function renameLayer(l, el) {
@@ -14282,6 +14507,10 @@ const stageWrap = $('#stagewrap');
 
 /* ---------- export ---------- */
 const tickMs = (ms) => new Promise((r) => setTimeout(r, ms || 0));
+function outputSVG(doc,frame){
+  try{return C.frameSVG(outputDocument(doc),frame);}
+  finally{C.setLib(S.doc.lib);C.setSkeletonScope(S.doc.layers);}
+}
 function renderFrameCanvas(t, scale, o) {
   o = o || {};
   const d = S.doc, c = document.createElement('canvas');
@@ -14302,7 +14531,7 @@ function buildPlayer(opts) {
   const controls = opts.controls !== false, zip = opts.pack === 'zip', bgMode = opts.bg || 'stage';
   const core = document.getElementById('fcCore').textContent.replace(/<\/script/gi, '<\\/script');
   const rtm = document.getElementById('fcRuntime').textContent.replace(/<\/script/gi, '<\\/script');
-  let d = opts.doc || S.doc;
+  let d = outputDocument(opts.doc || S.doc);
   if (opts.hidden || bgMode === 'transparent') {
     d = JSON.parse(JSON.stringify(d, sound ? undefined : noSounds));
     if (opts.hidden) { d.layers.forEach((l) => { l.visible = true; }); for (const k of Object.keys(d.lib || {})) d.lib[k].layers.forEach((l) => { l.visible = true; }); }
@@ -14660,6 +14889,7 @@ async function videoAudioMix(fps) {
 async function startExport() {
   const useCamera=$('#xCamera')?.checked!==false;
   const fmt = XS.fmt, s = XS[fmt] || {}, d = useCamera?S.doc:{...S.doc,camera:undefined}, name = xBase();
+  const renderMovie=(fmt==="gif"||fmt==="vid")?C.movieRenderer(d.lib):null;
   saveXS();
   $('#modal').classList.remove('wide');
   let cancelled = false;
@@ -14685,7 +14915,7 @@ async function startExport() {
       return await finish(name + '.html', new Blob([r.html], { type: 'text/html' }));
     }
     if (fmt === 'img') {
-      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([C.frameSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
+      if (s.type === 'svg') { const sd = s.transp ? Object.assign({}, d, { bg: 'transparent' }) : d; return await finish(name + '-' + String(S.frame + 1).padStart(3, '0') + '.svg', new Blob([outputSVG(sd, S.frame)], { type: 'image/svg+xml' })); }
       const jpeg = s.type === 'jpeg', c = renderFrameCanvas(S.frame, s.scale / 100, { useCamera, transparent: s.transp && !jpeg });
       const b = await toBlob(c, jpeg ? 'image/jpeg' : 'image/png', s.quality / 100);
       if (!b) throw new Error('Could not encode the image.');
@@ -14736,7 +14966,7 @@ async function startExport() {
         const collecting=global && pass===0;
         for(let f=a;f<=b;f++){
           if(cancelled)return;
-          const c=renderFrameCanvas(f,s.scale/100,{useCamera,transparent:s.transp});
+          const c=renderMovie(()=>renderFrameCanvas(f,s.scale/100,{useCamera,transparent:s.transp}));
           const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
           if(collecting)gw.observeFrame(data);
           else gw.addFrame(data,delay);
@@ -14754,7 +14984,7 @@ async function startExport() {
     const [w, h] = xDims(s, true), c = document.createElement('canvas');
     c.width = w; c.height = h;
     const x = c.getContext('2d', { alpha: !!s.alpha });
-    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d,f)); drawFrameObjs(x, f); };
+    const draw = (f) => { x.setTransform(1, 0, 0, 1, 0, 0); if (s.alpha && s.format !== 'mp4') x.clearRect(0, 0, w, h); else { x.fillStyle = d.bg; x.fillRect(0, 0, w, h); } x.setTransform(w / d.w, 0, 0, h / d.h, 0, 0); x.transform(...C.cameraMatrix(d,f)); renderMovie(()=>drawFrameObjs(x, f)); };
     draw(a);
     const bps = { low: 2e6, medium: 5e6, high: 10e6, max: 20e6 }[s.quality] || 1e7;
     const mix=await videoAudioMix(d.fps);
@@ -15223,7 +15453,28 @@ function alignTargets() {
   for (const s of sels) { const o = findEditable(s.lid, s.id); const b = o && worldBounds(o); if (b) out.push({ o, b }); }
   return out;
 }
+function centreByPivot(){
+  const selected=selEval().filter(s=>!getLayer(s.lid)?.locked);
+  if(selected.length<2)return toast('Select at least two unlocked objects.');
+  // Resolve the back pivot before editing, even if it is on a tween.
+  const ordered=layers().flatMap(l=>C.evalLayerObjs(l,S.frame)
+    .map(o=>selected.find(s=>s.lid===l.id&&s.id===o.id)).filter(Boolean));
+  if(ordered.length<2)return;
+  const [back,...rest]=ordered;
+  const anchor=o=>mapply(matOf(o.t),...getPivot(o));
+  const [x,y]=anchor(back.o);
+  pushUndo();
+  for(const lid of new Set(rest.map(s=>s.lid)))C.ensureEditable(getLayer(lid),S.frame);
+  for(const s of rest){
+    const o=findEditable(s.lid,s.id);
+    if(!o)continue;
+    const [px,py]=anchor(o);
+    o.t.x+=x-px;o.t.y+=y-py;
+  }
+  commit();
+}
 function alignSel(mode) {
+  if(mode==='backpivot')return centreByPivot();
   const n = selEval().length;
   if (!n) { toast('Select something to align.'); return; }
   pushUndo();
@@ -15268,7 +15519,7 @@ function bindAlign() {
   $$('[data-dist]').forEach((b) => b.addEventListener('click', () => distribute(b.dataset.dist)));
 }
 function refreshAlignUI(n) {
-  $$('[data-al]').forEach((b) => { b.disabled = b.dataset.al==='backcenter'?n<2:!n; });
+  $$('[data-al]').forEach((b) => { b.disabled = ['backcenter','backpivot'].includes(b.dataset.al)?n<2:!n; });
   $$('[data-dist]').forEach((b) => { b.disabled = n < 3; });
   $('#alignInfo').textContent = n ? n + (n === 1 ? ' object' : ' objects') : 'select objects';
 }
@@ -16340,6 +16591,7 @@ function canStepKey(f,dir){
   return to>0&&to<S.doc.frames&&!C.kfAt(f.layer,to);
 }
 function syncKeyArrows(){
+  if(mobileFrameHold?.fromArrows)return;
   const f=focusedKey();
   if(!f){keyArrows.hidden=true;keyFocus=null;return;}
   const box=timelineBox.getBoundingClientRect(),r=tlR.getBoundingClientRect(),scroll=tlScroll.getBoundingClientRect();
@@ -16391,7 +16643,7 @@ function mobileSelectFrame(e,canvas){
   if(S.playing)stopPlay();
   const c=cellAt(e,canvas),l=canvas===tlC?layers().slice().reverse()[c.row]:null;
   if(e.shiftKey||mobileKey('Shift')){
-    const all=canvas===tlRuler,from=S.fsel&&S.fsel.all===all&&(all||S.fsel.lid===l?.id)?S.fsel.anchor:S.frame;
+    const all=canvas===tlR,from=S.fsel&&S.fsel.all===all&&(all||S.fsel.lid===l?.id)?S.fsel.anchor:S.frame;
     S.fsel={a:Math.min(from,c.f),b:Math.max(from,c.f),anchor:from,all,...(!all&&l?{lid:l.id}:{})};
   }else S.fsel=null;
   if(l)selectLayer(l.id);setFrame(c.f);
@@ -16399,17 +16651,85 @@ function mobileSelectFrame(e,canvas){
   keyFocus=key?{layer:l,key}:null;
   drawTimeline();syncKeyArrows();
 }
-for(const canvas of [tlC,tlRuler])for(const type of ['pointerdown','pointermove','pointerup','pointercancel'])canvas.addEventListener(type,e=>{
-  if(e.pointerType!=='touch')return;e.stopImmediatePropagation();
-  if(type==='pointerdown'){
-    clearTimeout(mobileFrameHold?.timer);
-    const h={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,menu:false};mobileFrameHold=h;
-    if(canvas===tlC)h.timer=setTimeout(()=>{if(mobileFrameHold!==h||h.moved)return;h.menu=true;mobileFrameMenu(e);},550);
-  }else if(mobileFrameHold?.id===e.pointerId){
-    const h=mobileFrameHold;
-    if(type==='pointermove'){if(Math.hypot(e.clientX-h.x,e.clientY-h.y)>8){h.moved=true;clearTimeout(h.timer);}}
-    else {clearTimeout(h.timer);mobileFrameHold=null;if(type==='pointerup'&&!h.moved&&!h.menu)mobileSelectFrame(e,canvas);}
+const peek=document.createElement('div'),mini=document.createElement('canvas'),caption=document.createElement('div');
+peek.id='mobileFramePeek';peek.hidden=true;peek.append(mini,caption);document.body.appendChild(peek);
+function previewTouchFrame(h,f,layer){
+  const d=S.doc,z=Math.min(190/d.w,innerWidth*.5/d.w,innerHeight*.27/d.h);
+  mini.width=Math.max(1,Math.round(d.w*z*2));mini.height=Math.max(1,Math.round(d.h*z*2));
+  mini.style.width=mini.width/2+'px';mini.style.height=mini.height/2+'px';
+  const ctx=mini.getContext('2d');
+  ctx.scale(mini.width/d.w,mini.height/d.h);ctx.fillStyle=d.bg;ctx.fillRect(0,0,d.w,d.h);
+  ctx.transform(...C.cameraMatrix(d,f));
+  if(!layer)drawFrameObjs(ctx,f);
+  else {
+    try{
+      const entries=C.evalDoc(outputDocument(d),f).filter(e=>e.layer.id===layer.id);
+      C.drawUnits(ctx,entries,{});
+    }finally{C.setLib(d.lib);C.setSkeletonScope(d.layers);}
   }
+  h.label=(layer?'Layer '+(layers().indexOf(layer)+1)+' · ':'')+'Frame '+fnum(f);
+  caption.textContent=h.label;peek.hidden=false;
+  const w=peek.offsetWidth,b=peek.offsetHeight;
+  peek.style.left=clamp(h.x-w/2,6,innerWidth-w-6)+'px';
+  peek.style.top=(h.y>b+56?h.y-b-48:Math.min(innerHeight-b-6,h.y+58))+'px';
+}
+function endFrameTouch(){
+  const h=mobileFrameHold;
+  clearTimeout(h?.timer);clearTimeout(h?.menuTimer);clearInterval(h?.edge);
+  mobileFrameHold=null;peek.hidden=true;
+  if(h?.fromArrows)syncKeyArrows();
+}
+window.addEventListener('blur',endFrameTouch);
+function scrubMobile(h,f){
+  f=clamp(f,0,S.doc.frames-1);
+  if(h.last===f)return;
+  if(h.fromArrows)keyHead.textContent=fnum(f);
+  h.last=f;setFrame(f);drawTimeline();previewTouchFrame(h,f);
+}
+const keyHead=keyArrows.querySelector('output');
+for(const canvas of [tlC,tlR,keyHead])for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{
+  if(e.pointerType!=='touch')return;
+  e.stopImmediatePropagation();
+  if(type==='pointerdown'){
+    endFrameTouch();
+    if(!e.isPrimary)return;
+    const c=cellAt(e,canvas===tlC?tlC:tlR);
+    const h={id:e.pointerId,x:e.clientX,y:e.clientY,scroll:tlScroll.scrollLeft,start:S.frame};
+    mobileFrameHold=h;
+    if(canvas===keyHead||(canvas===tlR&&c.f===S.frame&&!mobileKey('Shift'))){
+      if(S.playing)stopPlay();
+      h.scrub=true;h.fromArrows=canvas===keyHead;S.fsel=null;
+      if(!h.fromArrows){keyFocus=null;keyArrows.hidden=true;}
+      canvas.setPointerCapture(h.id);
+      scrubMobile(h,S.frame);
+      h.edge=setInterval(()=>{if(h.dir)scrubMobile(h,S.frame+h.dir);},125);
+    }else if(canvas===tlC){
+      const layer=layers().slice().reverse()[c.row];
+      if(layer)h.timer=setTimeout(()=>{
+        h.preview=true;previewTouchFrame(h,c.f,layer);
+        h.menuTimer=setTimeout(()=>{h.menu=true;caption.textContent=h.label+' · Menu';},320);
+      },260);
+    }
+    return;
+  }
+  const h=mobileFrameHold;if(!h||h.id!==e.pointerId)return;
+  if(type==='pointermove'){
+    const dx=e.clientX-h.x;
+    if(h.scrub){
+      const r=tlScroll.getBoundingClientRect();
+      h.dir=Math.abs(dx)<9?0:e.clientX<r.left+$('#tlLayers').offsetWidth+20?-1:e.clientX>r.right-20?1:0;
+      scrubMobile(h,h.start+Math.round((dx+tlScroll.scrollLeft-h.scroll)/CW));
+    }else if(Math.hypot(dx,e.clientY-h.y)>8||h.moved){
+      h.moved=true;clearTimeout(h.timer);clearTimeout(h.menuTimer);peek.hidden=true;
+      if(canvas===tlR)tlScroll.scrollLeft=h.scroll-dx;
+    }
+    return;
+  }
+  endFrameTouch();
+  if(type!=='pointerup'||h.moved)return;
+  if(h.scrub){keyFocus=null;keyArrows.hidden=true;return;}
+  if(h.menu)mobileFrameMenu(e);
+  else if(!h.preview)mobileSelectFrame(e,canvas);
 },{capture:true,passive:true});
 function mobileFrameMenu(e){
   keyFocus=null;keyArrows.hidden=true;
