@@ -27,7 +27,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert.deepEqual((await points()).at(-1),[210,218]);
  await touch('touchStart',120,62);await p.waitForTimeout(410);await touch('touchEnd');
  assert.deepEqual((await points()).at(-1),[172,62]);
- await undo();
+ await touch('touchStart',170,245);await p.waitForTimeout(410);
+ await touch('touchMove',115,192);await p.waitForTimeout(70);
+ assert.deepEqual((await points()).at(-1),[110,140]);
+ await touch('touchMove',160,192);await p.waitForTimeout(70);
+ assert.deepEqual((await points()).at(-1),[160,140]);
+ await touch('touchMove',110,192);await touch('touchEnd');
+ assert.equal(await points(),undefined);
+ assert.deepEqual(await p.evaluate(()=>{const c=M.S.doc.layers[0].kfs[0].objs[0].contours[0];return [c.closed,c.nodes.length]}),[true,3]);
+ await undo();assert.equal(await p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs.length),0);
+ await tap(110,140);await tap(210,218);
  }else await tap(210,218);
  assert.equal(await p.evaluate(()=>M.H.stack.length),0);
  await p.keyboard.press('Enter');assert.equal(await p.evaluate(()=>M.H.stack.length),1);
