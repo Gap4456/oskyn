@@ -224,7 +224,13 @@ const mobileNativeBoxFrom=boxFrom;boxFrom=d=>mobileNativeBoxFrom(['rect','ellips
 const mobileNativePenPreview=drawPenPreview;drawPenPreview=ctx=>{
   const pen=S.pen;if(!pen)return;
   const hover=pen.hover;pen.hover=null;
-  try{return mobileNativePenPreview(ctx);}finally{pen.hover=hover;}
+  try{mobileNativePenPreview(ctx);}finally{pen.hover=hover;}
+  if(pen.drag&&mobileTouch.penOffset?.closing){
+    const [x,y]=w2s(pen.drag.x,pen.drag.y);
+    ctx.save();ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);
+    ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.stroke();
+    ctx.strokeStyle=CSSV.accent;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+  }
 };
 
 const nativeSetTab=setTab;setTab=(...args)=>{nativeSetTab(...args);if(mobile.panel==='props')requestAnimationFrame(()=>mobileApplyPanel(mobile.panels.props));};
@@ -291,7 +297,11 @@ function mobilePlacePen(e){
   if(!offset||!n)return;
   const {sx,sy}=stagePt(e);
   const w=gridPoint(s2w(clamp(sx+offset.x,5,stage.clientWidth-5),clamp(sy+offset.y,5,stage.clientHeight-5)));
-  n.x=w.x;n.y=w.y;S.pen.hover=w;invalidate();
+  const first=S.pen.nodes[0];
+  offset.closing=S.pen.nodes.length>=3&&Math.hypot(w.x-first.x,w.y-first.y)*S.view.z<=12;
+  const target=offset.closing?first:w;
+  n.x=target.x;n.y=target.y;S.pen.hover=w;invalidate();
+  return offset.closing;
 }
 function mobileStartSingle(){
   if(mobileTouch.mode!=='pending')return;mobileTouch.checkpoint=mobileCheckpoint();mobileTouch.mode='single';onDown(mobileTouch.first);if(mobileTouch.last!==mobileTouch.first)onMove(mobileTouch.last);
@@ -342,7 +352,12 @@ function mobileEndTouch(e){
   if(e.type==='pointercancel'){mobileTouch.lastTap=null;mobileCancelSingle();}
   else if(['pending','single'].includes(mobileTouch.mode)){
     const first=mobileTouch.first,short=performance.now()-first.timeStamp<350&&Math.hypot(e.clientX-first.clientX,e.clientY-first.clientY)<8;
-    mobileStartSingle();if(mobileTouch.penOffset)mobilePlacePen(e);onUp(e);mobileTouch.checkpoint=null;
+    mobileStartSingle();
+    if(mobileTouch.penOffset&&mobilePlacePen(e)){
+      S.pen.nodes.pop(); // The first anchor already belongs to the contour.
+      finishPen(true);
+    }
+    onUp(e);mobileTouch.checkpoint=null;
     mobileTouch.lastTap=short&&!mobileTouch.penOffset?{time:performance.now(),x:e.clientX,y:e.clientY}:null;
   }else mobileTouch.lastTap=null;
   mobileTouch.points.delete(e.pointerId);clearTimeout(mobileTouch.timer);clearTimeout(mobileTouch.hold);if(mobileTouch.points.size)mobileTouch.mode='blocked';else {mobileTouch.mode=null;mobileTouch.first=null;mobileTouch.last=null;mobileTouch.pinch=null;}
