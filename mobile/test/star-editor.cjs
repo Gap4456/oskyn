@@ -99,7 +99,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await button('Back').tap();await button('Trim tips').tap();
  assert(await p.evaluate(()=>window.firstGhost!==window.ghost));
  await button('Back').tap();await button('Done').tap();
+ await p.evaluate(()=>{window.ghost=null});
  await edit.tap();assert.equal(await radius(),100);
+ assert(await p.evaluate(()=>!!window.ghost),"Ghost missing after Done → Edit");
+ await button("Inner radius").tap();
+ await p.evaluate(()=>{window.ghost=null});
+ await swipe(180,265,14,20);
+ assert(await p.evaluate(()=>!!window.ghost),"Ghost missing during inner radius adjustment");
+ await button("Back").tap();
  await button('Cancel').tap();
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
