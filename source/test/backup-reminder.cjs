@@ -14,6 +14,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await button.click();assert(await check.isHidden());await p.reload();
   await check.check();await button.click();await p.reload();assert(await check.isHidden());
   await go(!mobile);assert(await check.isHidden());
+  for(let launch=5;launch<=20;launch++){
+    await go(mobile);
+    assert.equal(await check.isVisible(),launch%10===0,'Launch '+launch);
+    if(launch%10===0){
+      assert(await check.isChecked());
+      if(launch===20)await check.uncheck();
+      await button.click();
+    }
+  }
+  await p.reload();assert(await check.isVisible());assert(!await check.isChecked());
   console.log('PASS',mobile?'mobile':'desktop');await p.close();
  }
  }finally{await browser.close()}

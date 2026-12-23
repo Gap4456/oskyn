@@ -16655,16 +16655,26 @@ init();
 })();
 function showBackupReminder(){
   const key='oskyn.hideBackupReminder';
-  try{if(localStorage.getItem(key)==='1')return;}catch{}
+  const counter='oskyn.backupLaunchCount';
+  let occasional=false;
+  try{
+    const previous=Number(localStorage.getItem(counter));
+    const launch=Number.isInteger(previous)&&previous>=0&&previous<10?previous+1:1;
+    localStorage.setItem(counter,String(launch%10));
+    occasional=localStorage.getItem(key)==='1';
+    if(occasional&&launch!==10)return;
+  }catch{}
   const body=openModal('Backup reminder',
     '<p style="font-size:16px;line-height:1.45;margin:4px 0 12px"><strong>Back up your projects before opening them in Oskyn!</strong></p>'+
     '<label style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer">'+
-    '<input id="skipBackupReminder" type="checkbox" style="width:20px;height:20px;margin:0">Don’t show this message again</label>',
+    '<input id="skipBackupReminder" type="checkbox" style="width:20px;height:20px;margin:0">Remind me only every 10th time I open Oskyn</label>',
     [{label:'Continue',primary:true,fn:()=>{
-      if(body.querySelector('#skipBackupReminder').checked){
-        try{localStorage.setItem(key,'1');}catch{toast('Could not save this preference in your browser.');}
-      }
+      try{
+        if(body.querySelector('#skipBackupReminder').checked)localStorage.setItem(key,'1');
+        else localStorage.removeItem(key);
+      }catch{toast('Could not save this preference in your browser.');}
     }}]);
+  body.querySelector('#skipBackupReminder').checked=occasional;
 }
 showBackupReminder();
 
