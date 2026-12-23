@@ -615,8 +615,9 @@ starEditButton.onclick=()=>{
   draft.t={x:0,y:0,sx:1,sy:1,r:0};
   // Size and grid stay relative to opening the editor. The ghost follows each control.
   const originalRadius=draft.star.outer;
-  let outline;
+  let outline,ghostShape;
   function captureGhost(){
+    ghostShape=JSON.stringify(draft.star);
     outline=new Path2D();
     const nodes=C.starContour(draft.star).nodes;
     outline.moveTo(nodes[0].x,nodes[0].y);
@@ -723,15 +724,17 @@ starEditButton.onclick=()=>{
     zoom=Math.min(zoom,space*.45/reach);
     backdrop(ctx,w,h);
     ctx.save();ctx.scale(zoom,zoom);C.drawObj(ctx,draft,{});ctx.restore();
-    // The ghost is independent of the radius-specific zoom mode.
-    ctx.save();ctx.scale(zoom,zoom);
-    ctx.setLineDash([5/zoom,4/zoom]);
-    ctx.strokeStyle='#ffffffdf';ctx.lineWidth=3/zoom;ctx.stroke(outline);
-    ctx.strokeStyle='#475569';ctx.lineWidth=1.5/zoom;ctx.stroke(outline);
-    ctx.restore();
+    const changed=ghostShape!==JSON.stringify(a);
+    if(changed){
+      ctx.save();ctx.scale(zoom,zoom);
+      ctx.setLineDash([5/zoom,4/zoom]);
+      ctx.strokeStyle='#ffffffdf';ctx.lineWidth=3/zoom;ctx.stroke(outline);
+      ctx.strokeStyle='#475569';ctx.lineWidth=1.5/zoom;ctx.stroke(outline);
+      ctx.restore();
+    }
     const width=Math.abs((b.x1-b.x0)*t.sx),height=Math.abs((b.y1-b.y0)*t.sy);
     title.dataset.size=width.toFixed(1)+' × '+height.toFixed(1)+' px  ·  Outer radius '+Math.round(100*a.outer/originalRadius)+'%';
-    title.dataset.compare='true';
+    title.dataset.compare=String(changed);
     count.textContent='Star points · '+a.points;
     if(active==='points'){
       wheel.setAttribute('aria-valuenow',a.points);
