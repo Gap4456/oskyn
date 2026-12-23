@@ -221,3 +221,15 @@ body.oskyn-mobile #starCountHUD input {display:none;}
   #starEditor section {gap:3px;}
   #starEditor section button {min-height:clamp(34px,11vh,44px);}
 }
+#starEditor strong::after {
+  content:attr(data-size);display:block;margin-top:3px;font:600 13px/18px system-ui;
+  font-variant-numeric:tabular-nums;color:var(--accent);
+}
+#starEditor strong[data-compare="true"]::before {
+  content:"Original";display:inline-block;margin-right:8px;padding:0 4px;
+  border:1px dashed currentColor;border-radius:4px;font:12px/16px system-ui;
+}
+@media (orientation:landscape) and (max-height:380px) {
+  #starEditor strong::after {display:inline;margin-left:10px;}
+  #starEditor section button {min-height:clamp(30px,calc(20vh - 26px),42px);}
+}

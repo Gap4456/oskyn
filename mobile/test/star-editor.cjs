@@ -47,6 +47,18 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await swipe(180,265,90*Math.sin(angle),-90*Math.cos(angle));
  await button("Back").tap();await button("Done").tap();
  assert.equal((await shape()).gap,0);
+ await p.locator('#starCountHUD button').tap();
+ await dialog.locator('[data-handle=outer]').tap();
+ const radius=async()=>parseInt((await dialog.locator('strong').getAttribute('data-size')).split('radius ')[1]);
+ assert.equal(await radius(),100);
+ await swipe(180,265,0,-80);
+ const grown=await radius();assert(grown>100);
+ await swipe(180,265,0,-80);assert(await radius()>grown);
+ await button('Undo').tap();assert.equal(await radius(),grown);
+ await button('Undo').tap();assert.equal(await radius(),100);
+ await swipe(180,265,0,24);assert(await radius()<100);
+ await button('Back').tap();await button('Cancel').tap();
+ assert.equal((await shape()).outer,initial.outer);
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
 })();

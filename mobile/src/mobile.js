@@ -613,6 +613,15 @@ starEditButton.onclick=()=>{
   if(REC.armed)return protest('Leave Record mode to change Star/Cog controls.');
   const draft=clone(one.o),past=[],future=[];
   draft.t={x:0,y:0,sx:1,sy:1,r:0};
+  // Keep the reference fixed for the entire edit, including repeated swipes and Undo.
+  const originalRadius=draft.star.outer,outline=new Path2D();
+  const nodes=draft.contours[0].nodes;
+  outline.moveTo(nodes[0].x,nodes[0].y);
+  nodes.forEach((n,i)=>{
+    const next=nodes[(i+1)%nodes.length];
+    outline.bezierCurveTo(n.x+n.ox,n.y+n.oy,next.x+next.ix,next.y+next.iy,next.x,next.y);
+  });
+  outline.closePath();
   const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys',points:'Star points'};
   const box=document.createElement('dialog');
   box.id='starEditor';
@@ -659,8 +668,22 @@ starEditButton.onclick=()=>{
     const ctx=canvas.getContext('2d'),a=draft.star;
     ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.scale(dpr,dpr);ctx.translate(w/2,h/2);
-    zoom=Math.min(w,h)*.42/Math.max(a.outer,drag?.base.outer||0);
+    const compare=active==='outer'||active==='clip'||a.outer!==originalRadius||a.clip!==one.o.star.clip;
+    const space=Math.min(w,h);
+    // Leave room to grow before fitting the view. Never zoom in on a shrinking star.
+    zoom=compare?Math.min(space*.32/originalRadius,space*.43/a.outer):space*.42/a.outer;
     ctx.save();ctx.scale(zoom,zoom);C.drawObj(ctx,draft,{});ctx.restore();
+    if(compare){
+      ctx.save();ctx.scale(zoom,zoom);
+      ctx.setLineDash([5/zoom,4/zoom]);
+      ctx.strokeStyle='#ffffffdf';ctx.lineWidth=3/zoom;ctx.stroke(outline);
+      ctx.strokeStyle='#475569';ctx.lineWidth=1.5/zoom;ctx.stroke(outline);
+      ctx.restore();
+    }
+    const b=localBounds(draft),t=one.o.t;
+    const width=Math.abs((b.x1-b.x0)*t.sx),height=Math.abs((b.y1-b.y0)*t.sy);
+    title.dataset.size=width.toFixed(1)+' × '+height.toFixed(1)+' px  ·  Outer radius '+Math.round(100*a.outer/originalRadius)+'%';
+    title.dataset.compare=compare?'true':'false';
     count.textContent='Star points · '+a.points;
     if(active==='points'){
       wheel.setAttribute('aria-valuenow',a.points);
