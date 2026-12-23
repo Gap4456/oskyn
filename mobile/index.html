@@ -774,6 +774,25 @@ body.oskyn-mobile #tlRuler,#mobileKeyArrows output { touch-action:none; -webkit-
 #gradientPlus[aria-pressed=true]{background:var(--accent);color:var(--accent-fg)}
 body:has(.mobile-panel:not([hidden])) #gradientPlus{visibility:hidden}
 
+#starCountHUD button {width:100%; min-height:44px; margin-top:3px; padding:0;}
+#starEditor[open] {
+  position:fixed; inset:0; margin:0; width:100%; height:100%; max-width:none; max-height:none;
+  box-sizing:border-box; border:0; color:var(--fg); background:var(--panel);
+  padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; gap:6px; touch-action:none; user-select:none;
+}
+#starEditor header {display:flex; justify-content:space-between; gap:4px;}
+#starEditor button {min-height:44px; flex:1; padding:0 4px; font-size:14px; touch-action:none;}
+#starEditor strong {text-align:center; font-size:14px;}
+#starEditor canvas {width:100%; height:100%; min-height:0; min-width:0; background:white; border-radius:12px;}
+#starEditor section {display:grid; grid-template-columns:repeat(2,1fr); gap:5px;}
+#starEditor.adjust section,#starEditor button[hidden] {display:none;}
+@media (orientation:landscape) {
+  #starEditor:not(.adjust) {grid-template-columns:1fr min(48%,320px);grid-template-rows:auto auto minmax(0,1fr);}
+  #starEditor header,#starEditor strong {grid-column:1/-1;}
+  #starEditor section {align-self:center;}
+}
+
 </style>
 <script>
 /*!
@@ -17224,6 +17243,112 @@ setTool('select');mobileSyncModifiers();mobileSyncRecord();requestAnimationFrame
 
 // Keep the ray count clear of the outer editing ring, including scaled stars.
 const mobileDrawStar=starDraw;
+// Edit a local, upright copy so even very small stars have full-size handles.
+starHUD();
+const starEditButton=document.createElement('button');
+starEditButton.textContent='⚙ Edit';
+starEditButton.onclick=()=>{
+  const one=starSelection();if(!one)return;
+  if(REC.armed)return protest('Leave Record mode to change Star/Cog controls.');
+  const draft=clone(one.o),past=[],future=[];
+  draft.t={x:0,y:0,sx:1,sy:1,r:0};
+  const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys'};
+  const box=document.createElement('dialog');
+  box.id='starEditor';
+  box.innerHTML=`<header><button>Back</button><button>Undo</button><button>Redo</button><button class="primary">Done</button></header>
+    <strong>Drag a control to adjust</strong><canvas></canvas>
+    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}</section>`;
+  document.body.append(box);
+  const [back,undo,redo,done]=box.querySelectorAll('header button'),canvas=box.querySelector('canvas'),title=box.querySelector('strong');
+  let active='',drag=null,zoom=1;
+  function handle(a,key){
+    const step=2*Math.PI/a.points,root=a.innerAngle+step/2;
+    if(key==='left'||key==='right'){
+      const ni=key==='left'?0:1,n=C.starContour(a).nodes[ni];
+      return {side:key,ni,x:n.x,y:n.y};
+    }
+    const kind=key.replace('Angle',''),r=kind==='gap'?a.inner:a[kind];
+    const angle=kind==='gap'?root+a.gap*step:kind==='inner'?root:a.outerAngle;
+    return {kind,root,x:r*Math.cos(angle),y:r*Math.sin(angle)};
+  }
+  function paint(){
+    const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+    if(!w||!h)return;
+    if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+      canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+    }
+    const ctx=canvas.getContext('2d'),a=draft.star;
+    ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.scale(dpr,dpr);ctx.translate(w/2,h/2);
+    zoom=Math.min(w,h)*.42/Math.max(a.outer,drag?.base.outer||0);
+    ctx.save();ctx.scale(zoom,zoom);C.drawObj(ctx,draft,{});ctx.restore();
+    if(active){
+      const p=handle(a,active);
+      ctx.beginPath();ctx.arc(p.x*zoom,p.y*zoom,9,0,2*Math.PI);
+      ctx.fillStyle='#ffec33';ctx.fill();ctx.strokeStyle='#202039';ctx.lineWidth=2;ctx.stroke();
+    }
+    undo.disabled=!past.length;redo.disabled=!future.length;
+  }
+  function mode(key){
+    active=key;box.classList.toggle('adjust',!!key);
+    title.textContent=key?labels[key]+' · Swipe anywhere':'Drag a control to adjust';
+    done.hidden=!!key;back.textContent=key?'Back':'Cancel';paint();
+  }
+  function restore(a){
+    draft.star=a;draft.contours=[C.starContour(a)];paint();
+  }
+  function travel(from,to){
+    if(!drag&&from.length){to.push(draft.star);restore(from.pop());}
+  }
+  undo.onclick=()=>travel(past,future);redo.onclick=()=>travel(future,past);
+  back.onclick=()=>{if(!drag){if(active)mode('');else box.close();}};
+  box.oncancel=e=>{e.preventDefault();back.click();};
+  done.onclick=()=>{
+    if(drag)return;
+    if(JSON.stringify(one.o.star)!==JSON.stringify(draft.star)){
+      pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);
+      const o=findEditable(one.lid,one.id);o.star=draft.star;o.contours=draft.contours;commit();
+    }
+    box.close();
+  };
+  box.onpointerdown=e=>{
+    if(drag||!e.isPrimary||e.button!==0||e.target.closest('header'))return;
+    const key=active||e.target.dataset.handle;if(!key)return;
+    drag={key,id:e.pointerId,x:e.clientX,y:e.clientY,base:clone(draft.star),hit:handle(draft.star,key)};
+    box.setPointerCapture(e.pointerId);
+  };
+  box.onpointermove=e=>{
+    const d=drag;if(!d||d.id!==e.pointerId)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.scale){
+      if(Math.hypot(dx,dy)<7)return;
+      mode(d.key);d.scale=zoom;
+    }
+    // Reuse the stage solver with relative coordinates and no document edits.
+    const prev=S.drag,h=d.hit;
+    try{
+      S.drag={started:true,o:draft,base:d.base,hit:h,inv:[1,0,0,1,0,0],p0:[h.x,h.y]};
+      starDrag({x:h.x+dx/d.scale,y:h.y+dy/d.scale},{shiftKey:d.key.endsWith('Angle')});
+    }finally{S.drag=prev;}
+    paint();
+  };
+  function finish(e){
+    if(!drag||e.pointerId!==drag.id)return;
+    const d=drag;drag=null;
+    if(!d.scale)return;
+    if(e.type!=='pointerup'){restore(d.base);return;}
+    if(JSON.stringify(d.base)!==JSON.stringify(draft.star)){
+      past.push(d.base);future.length=0;
+    }
+    paint();
+  }
+  box.onpointerup=box.onpointercancel=box.onlostpointercapture=finish;
+  box.onkeydown=e=>e.stopPropagation();
+  const observer=new ResizeObserver(paint);
+  box.onclose=()=>{observer.disconnect();box.remove();};
+  box.showModal();observer.observe(canvas);mode('');
+};
+starCountHUD.append(starEditButton);
 const gradientPlus=document.createElement('button');
 gradientPlus.id='gradientPlus';gradientPlus.hidden=true;gradientPlus.type='button';
 gradientPlus.textContent='+';gradientPlus.setAttribute('aria-label','Add one gradient colour');
