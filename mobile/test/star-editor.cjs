@@ -41,6 +41,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await button('Done').tap();
  const a=await shape();assert(a.corners.right.depth>0);assert(a.corners.right.turn);
  await p.locator('#bUndo').tap();assert.deepEqual(await shape(),initial);
+ await p.locator("#starCountHUD button").tap();
+ await dialog.locator("[data-handle=gap]").tap();
+ const angle=initial.innerAngle+Math.PI/initial.points;
+ await swipe(180,265,90*Math.sin(angle),-90*Math.cos(angle));
+ await button("Back").tap();await button("Done").tap();
+ assert.equal((await shape()).gap,0);
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
 })();

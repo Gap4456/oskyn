@@ -7399,7 +7399,11 @@ function starDrag(w,e){
   }else if(h.kind==='curve'){
     const ns=C.starContour(base).nodes,n=ns[h.ni],next=ns[(h.ni+1)%ns.length],dx=next.x-n.x,dy=next.y-n.y,L2=dx*dx+dy*dy,gain=1/(3*h.t*(1-h.t)),x=(q[0]-d.p0[0])*gain,y=(q[1]-d.p0[1])*gain;
     const old=base.curves[h.role];a.curves[h.role]={bend:clamp(old.bend+(-dy*x+dx*y)/L2,-1.5,1.5),slide:clamp(old.slide+(dx*x+dy*y)/L2,-1.5,1.5)};
-  }else if(h.kind==='gap')a.gap=clamp(Math.abs(Math.atan2(Math.sin(angle-h.root),Math.cos(angle-h.root)))/(Math.PI*2/a.points),0,.45);
+  }else if(h.kind==='gap'){
+    // Keep the signed sweep from the initial handle, even past the valley centre.
+    const step=Math.PI*2/a.points,delta=angle-(h.root+base.gap*step);
+    a.gap=clamp(base.gap+Math.atan2(Math.sin(delta),Math.cos(delta))/step,0,.45);
+  }
   else if(e.shiftKey&&(h.kind==='outer'||h.kind==='inner')){
     const delta=Math.atan2(Math.sin(angle-Math.atan2(d.p0[1],d.p0[0])),Math.cos(angle-Math.atan2(d.p0[1],d.p0[0])));
     a[h.kind+'Angle']=base[h.kind+'Angle']+delta;
