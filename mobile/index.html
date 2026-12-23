@@ -17295,15 +17295,19 @@ starEditButton.onclick=()=>{
   if(REC.armed)return protest('Leave Record mode to change Star/Cog controls.');
   const draft=clone(one.o),past=[],future=[];
   draft.t={x:0,y:0,sx:1,sy:1,r:0};
-  // Keep the reference fixed for the entire edit, including repeated swipes and Undo.
-  const originalRadius=draft.star.outer,outline=new Path2D();
-  const nodes=draft.contours[0].nodes;
-  outline.moveTo(nodes[0].x,nodes[0].y);
-  nodes.forEach((n,i)=>{
-    const next=nodes[(i+1)%nodes.length];
-    outline.bezierCurveTo(n.x+n.ox,n.y+n.oy,next.x+next.ix,next.y+next.iy,next.x,next.y);
-  });
-  outline.closePath();
+  // Size and grid stay relative to opening the editor. The ghost follows each control.
+  const originalRadius=draft.star.outer;
+  let outline;
+  function captureGhost(){
+    outline=new Path2D();
+    const nodes=C.starContour(draft.star).nodes;
+    outline.moveTo(nodes[0].x,nodes[0].y);
+    nodes.forEach((n,i)=>{
+      const next=nodes[(i+1)%nodes.length];
+      outline.bezierCurveTo(n.x+n.ox,n.y+n.oy,next.x+next.ix,next.y+next.iy,next.x,next.y);
+    });
+    outline.closePath();
+  }
   const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys',points:'Star points'};
   const roles=['tip','right','root','left'];
   Object.assign(labels,{cLeft:'Left curve',cRight:'Right curve',cTip:'Tip curve',cRoot:'Valley curve'});
@@ -17446,6 +17450,7 @@ starEditButton.onclick=()=>{
     undo.disabled=!past.length;redo.disabled=!future.length;
   }
   function mode(key){
+    if(!active||!key)captureGhost();
     active=key;box.classList.toggle('adjust',!!key);
     box.classList.toggle('counting',key==='points');
     title.textContent=key==='points'?'Star points · Swipe up or down':key?labels[key]+' · Swipe anywhere':'Tap or drag a control';
@@ -17455,7 +17460,9 @@ starEditButton.onclick=()=>{
     done.hidden=!!key;back.textContent=key||curves?'Back':'Cancel';paint();
   }
   function restore(a){
-    draft.star=a;draft.contours=[C.starContour(a)];paint();
+    draft.star=a;draft.contours=[C.starContour(a)];
+    if(!active)captureGhost();
+    paint();
   }
   function travel(from,to){
     if(!drag&&from.length){

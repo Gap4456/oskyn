@@ -84,6 +84,23 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  }
  await button('Done').tap();
  const result=(await shape()).curves;assert(result.tip.bend&&result.root.bend);
+ // A completed adjustment becomes the next control's ghost, including curved edges.
+ await p.evaluate(()=>{
+   const stroke=CanvasRenderingContext2D.prototype.stroke;
+   CanvasRenderingContext2D.prototype.stroke=function(path){
+     if(this.canvas.closest('#starEditor')&&path&&this.getLineDash().length)window.ghost=path;
+     return stroke.apply(this,arguments);
+   };
+ });
+ await edit.tap();await button('Outer radius').tap();
+ await p.evaluate(()=>{window.firstGhost=window.ghost});
+ await swipe(180,265,0,-36);await swipe(180,265,0,-24);
+ assert(await p.evaluate(()=>!!window.ghost&&window.firstGhost===window.ghost));
+ await button('Back').tap();await button('Trim tips').tap();
+ assert(await p.evaluate(()=>window.firstGhost!==window.ghost));
+ await button('Back').tap();await button('Done').tap();
+ await edit.tap();assert.equal(await radius(),100);
+ await button('Cancel').tap();
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
 })();
