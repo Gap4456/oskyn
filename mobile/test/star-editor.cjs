@@ -18,9 +18,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const shape=()=>p.evaluate(()=>M.singleSel().o.star),initial=await shape();
  await p.locator('#starCountHUD button').tap();
  const dialog=p.locator('#starEditor'),tip=dialog.locator('[data-handle="right"]');
- await tip.tap();await tip.tap();
+ await tip.tap();assert(await tip.isHidden());await buttonBack();
+ async function buttonBack(){await dialog.getByText("Back",{exact:true}).tap();}
  const b=await tip.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
- await swipe(x,y,2,2);
+ await swipe(x,y,2,2);await buttonBack();
  const button=name=>dialog.getByRole('button',{name,exact:true});
  assert(await button('Undo').isDisabled());
  await swipe(x,y,32,44);
@@ -30,6 +31,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await button('Undo').tap();assert(await button('Undo').isDisabled());
  await button('Redo').tap();await button('Back').tap();
  assert.deepEqual(await shape(),initial);
+ await dialog.locator('[data-handle=points]').tap();
+ const wheel=dialog.locator('aside');assert(await wheel.isVisible());
+ const value=async()=>Number(await wheel.getAttribute('aria-valuenow'));
+ assert.equal(await value(),initial.points);
+ await swipe(150,300,0,-90);await p.waitForTimeout(650);
+ assert(await value()>initial.points);await button('Undo').tap();assert.equal(await value(),initial.points);
+ await button('Back').tap();
  await button('Done').tap();
  const a=await shape();assert(a.corners.right.depth>0);assert(a.corners.right.turn);
  await p.locator('#bUndo').tap();assert.deepEqual(await shape(),initial);

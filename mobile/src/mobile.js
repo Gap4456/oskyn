@@ -613,15 +613,33 @@ starEditButton.onclick=()=>{
   if(REC.armed)return protest('Leave Record mode to change Star/Cog controls.');
   const draft=clone(one.o),past=[],future=[];
   draft.t={x:0,y:0,sx:1,sy:1,r:0};
-  const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys'};
+  const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys',points:'Star points'};
   const box=document.createElement('dialog');
   box.id='starEditor';
   box.innerHTML=`<header><button>Back</button><button>Undo</button><button>Redo</button><button class="primary">Done</button></header>
     <strong>Drag a control to adjust</strong><canvas></canvas>
+    <aside aria-label="Star points" role="spinbutton" aria-valuemin="3" aria-valuemax="64"><div></div></aside>
     <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}</section>`;
   document.body.append(box);
   const [back,undo,redo,done]=box.querySelectorAll('header button'),canvas=box.querySelector('canvas'),title=box.querySelector('strong');
   let active='',drag=null,zoom=1;
+  const wheel=box.querySelector('aside'),count=box.querySelector('[data-handle="points"]');
+  // iOS may provide native switch feedback even when vibrate() is unavailable.
+  const tick=document.createElement('label');
+  tick.hidden=true;tick.innerHTML='<input type="checkbox" switch tabindex="-1">';
+  box.append(tick);
+  let lastTick=-Infinity,coast=0;
+  function spin(value){
+    const points=clamp(Math.round(value),3,64);
+    if(points===draft.star.points)return;
+    const now=performance.now();
+    if(now-lastTick>45){
+      lastTick=now;
+      if(navigator.vibrate)navigator.vibrate(8);
+      else if('switch' in tick.firstChild)tick.click();
+    }
+    restore({...draft.star,points});
+  }
   function handle(a,key){
     const step=2*Math.PI/a.points,root=a.innerAngle+step/2;
     if(key==='left'||key==='right'){
@@ -643,7 +661,14 @@ starEditButton.onclick=()=>{
     ctx.scale(dpr,dpr);ctx.translate(w/2,h/2);
     zoom=Math.min(w,h)*.42/Math.max(a.outer,drag?.base.outer||0);
     ctx.save();ctx.scale(zoom,zoom);C.drawObj(ctx,draft,{});ctx.restore();
-    if(active){
+    count.textContent='Star points · '+a.points;
+    if(active==='points'){
+      wheel.setAttribute('aria-valuenow',a.points);
+      wheel.firstChild.innerHTML=[-2,-1,0,1,2].map(i=>{
+        const n=a.points+i;
+        return '<span>'+(n>=3&&n<=64?n:'')+'</span>';
+      }).join('');
+    }else if(active){
       const p=handle(a,active);
       ctx.beginPath();ctx.arc(p.x*zoom,p.y*zoom,9,0,2*Math.PI);
       ctx.fillStyle='#ffec33';ctx.fill();ctx.strokeStyle='#202039';ctx.lineWidth=2;ctx.stroke();
@@ -652,7 +677,8 @@ starEditButton.onclick=()=>{
   }
   function mode(key){
     active=key;box.classList.toggle('adjust',!!key);
-    title.textContent=key?labels[key]+' · Swipe anywhere':'Drag a control to adjust';
+    box.classList.toggle('counting',key==='points');
+    title.textContent=key==='points'?'Star points · Swipe up or down':key?labels[key]+' · Swipe anywhere':'Tap or drag a control';
     done.hidden=!!key;back.textContent=key?'Back':'Cancel';paint();
   }
   function restore(a){
@@ -673,9 +699,10 @@ starEditButton.onclick=()=>{
     box.close();
   };
   box.onpointerdown=e=>{
+    if(coast)stopSpin();
     if(drag||!e.isPrimary||e.button!==0||e.target.closest('header'))return;
     const key=active||e.target.dataset.handle;if(!key)return;
-    drag={key,id:e.pointerId,x:e.clientX,y:e.clientY,base:clone(draft.star),hit:handle(draft.star,key)};
+    drag={key,id:e.pointerId,x:e.clientX,y:e.clientY,base:clone(draft.star),hit:key==="points"?null:handle(draft.star,key),lastY:e.clientY,time:e.timeStamp};
     box.setPointerCapture(e.pointerId);
   };
   box.onpointermove=e=>{
@@ -686,6 +713,14 @@ starEditButton.onclick=()=>{
       mode(d.key);d.scale=zoom;
     }
     // Reuse the stage solver with relative coordinates and no document edits.
+    if(d.key==='points'){
+      d.speed=(d.lastY-e.clientY)/Math.max(12,e.timeStamp-d.time);
+      d.lastY=e.clientY;d.time=e.timeStamp;
+      d.value=clamp(d.base.points-dy/36,3,64);
+      spin(d.value);
+      wheel.firstChild.style.transform='translateY('+((draft.star.points-d.value)*36)+'px)';
+      return;
+    }
     const prev=S.drag,h=d.hit;
     try{
       S.drag={started:true,o:draft,base:d.base,hit:h,inv:[1,0,0,1,0,0],p0:[h.x,h.y]};
@@ -695,15 +730,39 @@ starEditButton.onclick=()=>{
   };
   function finish(e){
     if(!drag||e.pointerId!==drag.id)return;
-    const d=drag;drag=null;
-    if(!d.scale)return;
-    if(e.type!=='pointerup'){restore(d.base);return;}
+    const d=drag;
+    if(!d.scale){
+      drag=null;
+      if(e.type==='pointerup'&&!active)mode(d.key);
+      return;
+    }
+    if(d.key==='points'&&e.type==='pointerup'&&e.timeStamp-d.time<80&&Math.abs(d.speed)>.35){
+      let t=performance.now(),v=clamp(d.speed,-3,3);
+      function roll(now){
+        const dt=clamp(now-t,1,40);t=now;
+        v*=Math.exp(-dt/130);d.value+=v*dt/36;
+        spin(d.value);
+        wheel.firstChild.style.transform='translateY('+((draft.star.points-clamp(d.value,3,64))*36)+'px)';
+        if(Math.abs(v)<.08||d.value<=3||d.value>=64)stopSpin();
+        else coast=requestAnimationFrame(roll);
+      }
+      coast=requestAnimationFrame(roll);return;
+    }
+    endGesture(e.type);
+  }
+  function stopSpin(){
+    cancelAnimationFrame(coast);coast=0;endGesture('pointerup');
+  }
+  function endGesture(type){
+    const d=drag;drag=null;wheel.firstChild.style.transform='';
+    if(type!=='pointerup'){restore(d.base);return;}
     if(JSON.stringify(d.base)!==JSON.stringify(draft.star)){
       past.push(d.base);future.length=0;
     }
     paint();
   }
-  box.onpointerup=box.onpointercancel=box.onlostpointercapture=finish;
+  box.onpointerup=box.onpointercancel=finish;
+  box.onlostpointercapture=e=>{if(!coast)finish(e);};
   box.onkeydown=e=>e.stopPropagation();
   const observer=new ResizeObserver(paint);
   box.onclose=()=>{observer.disconnect();box.remove();};
