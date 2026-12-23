@@ -137,7 +137,7 @@ modifierGroup.appendChild(mobileRecordButton);
 for(const p of Object.values(mobile.panels))new MutationObserver(()=>{if(!p.box.hidden)mobileApplyPanel(p);}).observe(p.inner,{childList:true,subtree:true});
 const layoutButton=$('#kToolLayout');
 layoutButton.remove();
-const toolNames={select:'Select',node:'Nodes',bucket:'Fill',dropper:'Pick color',star:'Star / Cog',deform:'Deform'};
+const toolNames={select:'Select',node:'Nodes',bucket:'Fill',dropper:'Pick color',star:arrowMode?'Arrow':'Star / Cog',deform:'Deform'};
 for(const b of tools.querySelectorAll('.tool')){
   const name=document.createElement('span');
   name.textContent=toolNames[b.dataset.tool]||b.getAttribute('aria-label').split(' (')[0];
@@ -159,7 +159,7 @@ tools.addEventListener('pointerdown',e=>{
   toolSwipe=null;
   if(e.pointerType!=='touch'||!e.target.closest('.tool'))return;
   toolSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
-  e.stopPropagation();
+  if(!e.target.closest('[data-tool=star]'))e.stopPropagation();
 },true);
 tools.addEventListener('pointermove',e=>{
   if(toolSwipe?.id===e.pointerId&&Math.hypot(toolSwipe.x-e.clientX,toolSwipe.y-e.clientY)>9)toolSwipe.moved=true;
@@ -636,7 +636,8 @@ starEditButton.onclick=()=>{
   box.innerHTML=`<header><button>Back</button><button>Undo</button><button>Redo</button><button class="primary">Done</button></header>
     <strong>Drag a control to adjust</strong><div class="starView"><canvas></canvas><button class="starBackground" aria-label="Change background"></button><button class="straight" hidden>Straighten</button></div>
     <aside aria-label="Star points" role="spinbutton" aria-valuemin="3" aria-valuemax="64"><div></div></aside>
-    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}<button class="curveMenu">Curves</button></section>`;
+    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}<button class="curveMenu">Curves</button><button class="tipMenu">Tip nodes</button></section>
+    <div class="tipList" hidden></div>`;
   document.body.append(box);
   const [back,undo,redo,done]=box.querySelectorAll('header button'),canvas=box.querySelector('canvas'),title=box.querySelector('strong');
   let active='',drag=null,zoom=1,curves=false;
@@ -657,8 +658,31 @@ starEditButton.onclick=()=>{
     a.curves[role]={bend:0,slide:0};
     past.push(draft.star);future.length=0;restore(a);
   };
+  const tipMenu=box.querySelector('.tipMenu'),tipList=box.querySelector('.tipList');
+  let browsingTips=false;
+  tipMenu.onclick=()=>{browsingTips=true;mode('');};
+  function showTips(){
+    const n=draft.star.tipNodes?.length||0;
+    tipMenu.hidden=curves||(!n&&!tipReady(draft.star));
+    tipList.hidden=!browsingTips||!!active;
+    box.querySelector('section').hidden=browsingTips;
+    if(tipList.hidden)return;
+    const pos=tipList.scrollTop;tipList.replaceChildren();
+    for(let i=0;i<n;i++){
+      const b=document.createElement('button');b.textContent='Tip node '+(i+1);
+      labels['extra'+i]=b.textContent;b.onclick=()=>mode('extra'+i);tipList.append(b);
+    }
+    const add=document.createElement('button');add.textContent=n?'Add more':'Add tip node';
+    add.disabled=!tipReady(draft.star);
+    add.onclick=()=>{
+      const a=clone(draft.star);C.addStarTip(a);
+      past.push(draft.star);future.length=0;restore(a);
+      tipList.scrollTop=tipList.scrollHeight;mode('extra'+n);
+    };
+    tipList.append(add);tipList.scrollTop=pos;
+  }
   function available(role){
-    const i=roles.indexOf(role),ns=draft.contours[0].nodes;
+    const i=roles.indexOf(role),ns=C.starContour(draft.star,true).nodes;
     return Math.hypot(ns[i].x-ns[i+1].x,ns[i].y-ns[i+1].y)>1e-6*draft.star.outer;
   }
   function backdrop(ctx,w,h){
@@ -695,11 +719,15 @@ starEditButton.onclick=()=>{
     restore({...draft.star,points});
   }
   function handle(a,key){
+    if(key.startsWith('extra')){
+      const k=Number(key.slice(5)),n=draft.contours[0].nodes[tipIndex(a,k)];
+      return {kind:'extra',tooth:0,k,x:n.x,y:n.y};
+    }
     const role=roleOf(key);
     if(role)return {kind:'curve',role,ni:roles.indexOf(role),t:.5,x:0,y:0};
     const step=2*Math.PI/a.points,root=a.innerAngle+step/2;
     if(key==='left'||key==='right'){
-      const ni=key==='left'?0:1,n=C.starContour(a).nodes[ni];
+      const ni=key==='left'?0:1,n=C.starContour(a,true).nodes[ni];
       return {side:key,ni,x:n.x,y:n.y};
     }
     const kind=key.replace('Angle',''),r=kind==='gap'?a.inner:a[kind];
@@ -707,6 +735,8 @@ starEditButton.onclick=()=>{
     return {kind,root,x:r*Math.cos(angle),y:r*Math.sin(angle)};
   }
   function paint(){
+    if(active.startsWith('extra')&&!draft.star.tipNodes?.[Number(active.slice(5))]){mode('');return;}
+    showTips();
     const w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
     if(!w||!h)return;
     if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
@@ -746,7 +776,9 @@ starEditButton.onclick=()=>{
       const role=roleOf(active),ns=draft.contours[0].nodes,c=a.curves[role];
       straight.disabled=!c.bend&&!c.slide;
       ctx.save();ctx.scale(zoom,zoom);ctx.beginPath();
-      for(let i=roles.indexOf(role);i<ns.length;i+=4){
+      const extra=a.tipNodes?.length||0;
+      for(let i=0;i<ns.length;i++){
+        if(Math.max(0,i%(4+extra)-extra)!==roles.indexOf(role))continue;
         const n=ns[i],m=ns[(i+1)%ns.length];
         ctx.moveTo(n.x,n.y);
         ctx.bezierCurveTo(n.x+n.ox,n.y+n.oy,m.x+m.ix,m.y+m.iy,m.x,m.y);
@@ -777,7 +809,8 @@ starEditButton.onclick=()=>{
     if(curves&&!key)title.textContent='Curves · Tap or drag an edge type';
     straight.hidden=!roleOf(key);
     for(const button of box.querySelectorAll('section button'))button.hidden=!!roleOf(button.dataset.handle||'')!==curves;
-    done.hidden=!!key;back.textContent=key||curves?'Back':'Cancel';paint();
+    if(browsingTips&&!key)title.textContent='Tip nodes · Select a point';
+    done.hidden=!!key;back.textContent=key||curves||browsingTips?'Back':'Cancel';paint();
   }
   function restore(a){
     draft.star=a;draft.contours=[C.starContour(a)];
@@ -791,7 +824,7 @@ starEditButton.onclick=()=>{
     }
   }
   undo.onclick=()=>travel(past,future);redo.onclick=()=>travel(future,past);
-  back.onclick=()=>{if(!drag){if(active)mode('');else if(curves){curves=false;mode('');}else box.close();}};
+  back.onclick=()=>{if(!drag){if(active)mode('');else if(curves||browsingTips){curves=false;browsingTips=false;mode('');}else box.close();}};
   box.oncancel=e=>{e.preventDefault();back.click();};
   done.onclick=()=>{
     if(drag)return;

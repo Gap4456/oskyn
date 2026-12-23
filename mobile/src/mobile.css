@@ -234,3 +234,14 @@ body.oskyn-mobile #starCountHUD input {display:none;}
 #starEditor .starView button {position:absolute;right:6px;top:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:0 10px;}
 #starEditor .starView .straight {top:auto;bottom:6px;}
 #starEditor .curveMenu {color:var(--accent);font-weight:bold;}
+body.oskyn-mobile:has(#prev.on,#mobilePanel-tools:not([hidden]),#mobilePanel-timeline:not([hidden])) #arrowEdit {visibility:hidden;}
+body.oskyn-mobile #addStarTip,#starEditor section[hidden],#starEditor .tipList[hidden]{display:none!important}
+#starEditor .tipMenu {grid-column:1/-1;color:var(--accent);font-weight:bold;}
+#starEditor .tipList {display:grid;grid-template-columns:repeat(2,1fr);gap:5px;max-height:35dvh;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#starEditor .tipList button {touch-action:pan-y;}
+#starEditor .tipList button:last-child {color:var(--accent);font-weight:bold;}
+#starEditor:has(.tipList:not([hidden])) {touch-action:pan-y;}
+@media (orientation:landscape) {
+ #starEditor .tipList {max-height:100%;min-height:0;align-content:start;}
+ #starEditor:not(.adjust) section button {min-height:clamp(28px,calc(16vh - 18px),44px);}
+}

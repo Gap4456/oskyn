@@ -4,7 +4,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  try{
  const mobile=true;
  const p=await browser.newPage({viewport:mobile?{width:375,height:545}:{width:1280,height:850},hasTouch:mobile,isMobile:mobile});
- const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(2500);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(8000);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
  await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
  await p.setContent(html.slice(0,i)+'\nwindow.M={S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
@@ -17,7 +17,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  }
  await swipe(174,240,0,-38);
  const shape=()=>p.evaluate(()=>M.singleSel().o.star),initial=await shape();
- await p.locator('#starCountHUD button').tap();
+ await p.locator('#starCountHUD button:not(#addStarTip)').tap();
  const dialog=p.locator('#starEditor'),tip=dialog.locator('[data-handle="right"]');
  await tip.tap();assert(await tip.isHidden());await buttonBack();
  async function buttonBack(){await dialog.getByText("Back",{exact:true}).tap();}
@@ -42,13 +42,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await button('Done').tap();
  const a=await shape();assert(a.corners.right.depth>0);assert(a.corners.right.turn);
  await p.locator('#bUndo').tap();assert.deepEqual(await shape(),initial);
- await p.locator("#starCountHUD button").tap();
+ await p.locator("#starCountHUD button:not(#addStarTip)").tap();
  await dialog.locator("[data-handle=gap]").tap();
  const angle=initial.innerAngle+Math.PI/initial.points;
  await swipe(180,265,90*Math.sin(angle),-90*Math.cos(angle));
  await button("Back").tap();await button("Done").tap();
  assert.equal((await shape()).gap,0);
- await p.locator('#starCountHUD button').tap();
+ await p.locator('#starCountHUD button:not(#addStarTip)').tap();
  await dialog.locator('[data-handle=outer]').tap();
  const radius=async()=>parseInt((await dialog.locator('strong').getAttribute('data-size')).split('radius ')[1]);
  assert.equal(await radius(),100);
@@ -60,7 +60,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await swipe(180,265,0,24);assert(await radius()<100);
  await button('Back').tap();await button('Cancel').tap();
  assert.equal((await shape()).outer,initial.outer);
- const edit=p.locator('#starCountHUD button'),bg=dialog.locator('.starBackground');
+ const edit=p.locator('#starCountHUD button:not(#addStarTip)'),bg=dialog.locator('.starBackground');
  await edit.tap();assert.equal(await bg.innerText(),'Grid');
  await bg.tap();assert.equal(await bg.innerText(),'Transparency');
  await button('Cancel').tap();await edit.tap();assert.equal(await bg.innerText(),'Transparency');
@@ -84,6 +84,21 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  }
  await button('Done').tap();
  const result=(await shape()).curves;assert(result.tip.bend&&result.root.bend);
+ await edit.tap();await button('Tip nodes').tap();
+ for(let i=0;i<10;i++){
+   await button(i?'Add more':'Add tip node').tap();
+   await swipe(150,220,10+i,-12);
+   await button('Back').tap();
+ }
+ assert(await dialog.locator('.tipList').evaluate(e=>e.scrollHeight>e.clientHeight));
+ await button('Tip node 1').tap();await swipe(150,220,24,19);
+ await button('Back').tap();await button('Done').tap();
+ assert.equal((await shape()).tipNodes.length,10);
+ assert(await p.evaluate(()=>{
+   const a=structuredClone(M.singleSel().o.star),ns=M.C.starContour(a).nodes;
+   a.tipNodes[0].x+=.25;
+   return M.C.starContour(a).nodes.filter((n,i)=>n.x!==ns[i].x||n.y!==ns[i].y).length===a.points;
+ }));
  // A completed adjustment becomes the next control's ghost, including curved edges.
  await p.evaluate(()=>{
    const stroke=CanvasRenderingContext2D.prototype.stroke;

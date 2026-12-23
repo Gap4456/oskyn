@@ -19,6 +19,9 @@ const beyond=await p.evaluate(()=>{const o=T.S.doc.layers[0].kfs[0].objs[0],h=T.
 await dragScreen(await control('gap'),beyond);
 assert.equal(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0].star.gap),0);
 await p.evaluate(()=>T.undo());await select();
+await p.locator('#addStarTip').click();await p.locator('#addStarTip').click();
+assert.equal(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0].contours[0].nodes.length),30);
+await p.evaluate(()=>{T.undo();T.undo()});await select();
 const turn=await p.evaluate(()=>{const o=T.S.doc.layers[0].kfs[0].objs[0];window.innerAngle=o.star.innerAngle;return T.starPoint(o,o.star.outer,T.starControls({o}).find(h=>h.kind==='outer').angle+.2);});await dragScreen(await control('outer'),turn,true);assert(await p.evaluate(()=>{const a=T.S.doc.layers[0].kfs[0].objs[0].star;return Math.abs(a.outerAngle+Math.PI/2-.2)<1e-4&&a.innerAngle===innerAngle;}));console.log('PASS valley width repeats and Shift turns outer rays independently');
 await p.locator('#starCountHUD input').fill('7');await p.locator('#starCountHUD input').press('Tab');assert(await p.evaluate(()=>T.S.doc.layers[0].kfs[0].objs[0].star.points===7));
 for(const [role,ni] of [['tip',0],['right',1],['root',2],['left',3]]){

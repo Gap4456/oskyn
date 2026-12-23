@@ -614,7 +614,101 @@ function starDefaults(radius=60) {
   return {points:5,outer:radius,inner:radius*.47,clip:radius,outerAngle:-PI/2,innerAngle:-PI/2,gap:0,corners:{left:{turn:0,depth:0},right:{turn:0,depth:0}},
     curves:{left:{bend:0,slide:0},right:{bend:0,slide:0},tip:{bend:0,slide:0},root:{bend:0,slide:0}}};
 }
-function starContour(shape) {
+// Arrow endpoints are local (-length/2,0) and (length/2,0). Trim the spine
+// by distance along it so stretching an arrow leaves the head dimensions alone.
+function arrowContour(a){
+  const L=Math.max(.01,a.length),spiral=a.mode==='Spiral',curve=a.mode==='Curved';
+  const turns=clamp(a.turns,.5,4),steps=spiral?Math.ceil(turns*72):curve?60:1;
+  const line=[];
+  let total=0;
+  for(let i=0;i<=steps;i++){
+    const u=i/steps,angle=(u-1)*turns*2*PI*Math.sign(a.bend||1);
+    const radius=L*Math.pow(u,clamp(1+Math.abs(a.bend)/L-.3,.7,2));
+    const x=spiral?radius*Math.cos(angle)-L/2:L*(u-.5);
+    const y=spiral?radius*Math.sin(angle):curve?4*a.bend*u*(1-u):0;
+    if(i)total+=Math.hypot(x-line[i-1].x,y-line[i-1].y);
+    line.push({x,y,d:total});
+  }
+  const head=Math.min(a.head,total*(a.double ? .38 : .75)),cut=head*(1-a.inset);
+  const start=a.double?cut:0,end=total-cut;
+  function sample(d){
+    let i=1;while(i<steps&&line[i].d<d)i++;
+    const p=line[i-1],q=line[i],f=(d-p.d)/(q.d-p.d||1);
+    return {x:lerp(p.x,q.x,f),y:lerp(p.y,q.y,f),d};
+  }
+  const spine=[sample(start),...line.filter(p=>p.d>start&&p.d<end),sample(end)];
+  const side=(sign)=>spine.map((p,i)=>{
+    const l=spine[Math.max(0,i-1)],r=spine[Math.min(spine.length-1,i+1)],x=r.x-l.x,y=r.y-l.y;
+    const u=(p.d-start)/(end-start),w=a.shaft*(1-a.taper*(1-u))/2;
+    const k=sign*w/(Math.hypot(x,y)||1);
+    return node(p.x-y*k,p.y+x*k);
+  });
+  function tip(p,q){
+    const dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy)||1;
+    const x=dx/d,y=dy/d,w=a.width/2,h=Math.min(head,d/(1-a.inset));
+    return [node(p.x-x*h+y*w,p.y-y*h-x*w),node(p.x,p.y),node(p.x-x*h-y*w,p.y-y*h+x*w)];
+  }
+  return {closed:true,nodes:[...side(-1),...tip(line[steps],spine.at(-1)),...side(1).reverse(),...(a.double?tip(line[0],spine[0]):[])]};
+}
+function followArrows(objs,layer,t,scope){
+  if(!objs.some(o=>o.arrow?.tail||o.arrow?.tip))return objs;
+  return objs.map(o=>{
+    const a=o.arrow;if(!a||(!a.tail&&!a.tip))return o;
+    function endpoint(ref,sign){
+      const fallback=mapply(matOf(o.t),sign*a.length/2,0);
+      if(!ref)return fallback;
+      const l=(scope||[layer]).find(l=>l.id===ref.layer);if(!l)return fallback;
+      const items=l===layer?objs:resolveSkeletonBinds(resolveBinds(evalLayerRaw(l,t)),l,t);
+      const target=items.find(v=>v.id===ref.id);if(!target)return fallback;
+      const n=target.contours?.[ref.ci]?.nodes?.[ref.ni];
+      const p=n?[n.x,n.y]:target.pivot||ref.local;
+      return mapply(matOf(target.t),...p);
+    }
+    const [x,y]=endpoint(a.tail,-1),[u,v]=endpoint(a.tip,1);
+    const arrow={...a,length:Math.max(.01,Math.hypot(u-x,v-y))};
+    return {...o,arrow,contours:[arrowContour(arrow)],t:{x:(x+u)/2,y:(y+v)/2,r:Math.atan2(v-y,u-x)*180/PI,sx:1,sy:1}};
+  });
+}
+
+// Split the widest remaining parameter interval. Replay the splits in insertion
+// order so adding another point preserves every previously edited segment.
+function addStarTip(shape){
+  const tips=shape.tipNodes ||= [];
+  const cuts=[0,...tips.map(p=>p.u),1].sort((a,b)=>a-b);
+  let u=.5,max=0;
+  for(let i=1;i<cuts.length;i++)if(cuts[i]-cuts[i-1]>max){
+    max=cuts[i]-cuts[i-1];u=cuts[i-1]+max/2;
+  }
+  const l=tips.find(t=>t.u===u-max/2),r=tips.find(t=>t.u===u+max/2);
+  tips.push({u,x:((l?.x||0)+(r?.x||0))/2,y:((l?.y||0)+(r?.y||0))/2});
+}
+function splitStarTips(nodes,a){
+  const out=[],mix=(p,q)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
+  for(let i=0;i<nodes.length;i+=4){
+    const row=[{u:0,n:nodes[i]},{u:1,n:nodes[i+1]}];
+    const angle=i/4*2*PI/a.points+a.outerAngle+PI/2,c=Math.cos(angle),s=Math.sin(angle);
+    for(const tip of a.tipNodes){
+      const j=row.findIndex(v=>v.u>tip.u);
+      if(j<1)continue;
+      const l=row[j-1].n,r=row[j].n;
+      const p={x:l.x+l.ox,y:l.y+l.oy},q={x:r.x+r.ix,y:r.y+r.iy};
+      const h=mix(p,q),b=mix(l,p),d=mix(r,q),e=mix(b,h),f=mix(h,d),m=mix(e,f);
+      const n=node(m.x,m.y);
+      if(l.ox||l.oy||r.ix||r.iy){
+        l.ox/=2;l.oy/=2;r.ix/=2;r.iy/=2;
+        n.ix=e.x-m.x;n.iy=e.y-m.y;n.ox=f.x-m.x;n.oy=f.y-m.y;
+      }
+      row.splice(j,0,{u:tip.u,n,tip});
+    }
+    // Apply offsets after subdivision so dragging one point leaves its neighbours fixed.
+    for(const {n,tip} of row)if(tip){
+      n.x+=(c*tip.x-s*tip.y)*a.outer;n.y+=(s*tip.x+c*tip.y)*a.outer;
+    }
+    out.push(...row.map(v=>v.n),nodes[i+2],nodes[i+3]);
+  }
+  return out;
+}
+function starContour(shape,baseOnly=false) {
   const n=clamp(Math.round(shape.points||5),3,64),outer=Math.max(.1,shape.outer||60),inner=clamp(shape.inner||.01,.01,outer),clip=clamp(shape.clip??outer,inner,outer),step=2*PI/n;
   const polar=(r,a)=>({x:r*Math.cos(a),y:r*Math.sin(a)}),gap=clamp(shape.gap||0,0,.45)*step;
   const root=i=>{const angle=(shape.innerAngle??-PI/2)+(i+.5)*step;return [polar(inner,angle-gap),polar(inner,angle+gap)];};
@@ -632,7 +726,7 @@ function starContour(shape) {
     const dx=b.x-a.x,dy=b.y-a.y,ox=dx*slide-dy*bend,oy=dy*slide+dx*bend;
     a.ox=dx/3+ox;a.oy=dy/3+oy;b.ix=-dx/3+ox;b.iy=-dy/3+oy;
   }
-  return {closed:true,nodes};
+  return {closed:true,nodes:!baseOnly&&shape.tipNodes?.length?splitStarTips(nodes,shape):nodes};
 }
 function mkPath(contours, st, t) {
   contours=contours.map(c=>({...c,nodes:c.nodes.map(n=>({...n,s:false}))}));
@@ -1920,8 +2014,15 @@ function lerpGeometry(a,b,p,mode,rot){
     o.contours=mode==='shape'&&!a.eraserMask&&!b.eraserMask?((a.img===b.img&&a.w===b.w&&a.h===b.h?morphImageMask(imageContours(a),imageContours(b),p):null)||morphContours(imageContours(a),imageContours(b),p)||clone(imageContours(a))):clone(imageContours(a));
     constrainImageMask(o);return o;
   }
+  if(a.arrow&&b.arrow&&a.arrow.mode===b.arrow.mode){
+    o.arrow={...a.arrow};
+    for(const k of ['length','shaft','width','head','bend','taper','inset','turns'])o.arrow[k]=lerp(a.arrow[k],b.arrow[k],p);
+    o.contours=[arrowContour(o.arrow)];lerpPaint(o,a,b,p);return o;
+  }
   if(a.star&&b.star&&a.star.points===b.star.points){
     o.star={...a.star,curves:{},corners:{}};
+    if(a.star.tipNodes?.length&&a.star.tipNodes.length===b.star.tipNodes?.length)
+      o.star.tipNodes=a.star.tipNodes.map((n,i)=>({u:n.u,x:lerp(n.x,b.star.tipNodes[i].x,p),y:lerp(n.y,b.star.tipNodes[i].y,p)}));
     for(const side of ['left','right']){const x=a.star.corners?.[side]||{},y=b.star.corners?.[side]||{};o.star.corners[side]={turn:lerp(x.turn||0,y.turn||0,p),depth:lerp(x.depth||0,y.depth||0,p)};}
     for(const key of ['outer','inner','clip','gap'])o.star[key]=lerp(a.star[key],b.star[key],p);
     for(const key of ['outerAngle','innerAngle'])o.star[key]=a.star[key]+Math.atan2(Math.sin(b.star[key]-a.star[key]),Math.cos(b.star[key]-a.star[key]))*p;
@@ -2065,7 +2166,8 @@ function evalLayerObjs(layer,t) {
   const cache=renderEvalCache,scope=skeletonScopes.get(layer),rows=cache?.get(layer);
   if(rows){const hit=rows.find(r=>r.t===t&&r.el===_ctxEl&&r.lib===_lib&&r.scope===scope);if(hit)return hit.objs;}
   const el=_ctxEl,lib=_lib,poses=followLayerNodes(resolveMirrors(resolveSkeletonBinds(resolveBinds(evalLayerRaw(layer,t)),layer,t),layer,t),layer,t,scope);
-  const objs=layer._outputHidden?.length?poses.filter(o=>!layer._outputHidden.includes(o.id)):poses;
+  const resolved=followArrows(poses,layer,t,scope);
+  const objs=layer._outputHidden?.length?resolved.filter(o=>!layer._outputHidden.includes(o.id)):resolved;
   if(cache){const entry={t,el,lib,scope,objs};if(rows)rows.push(entry);else cache.set(layer,[entry]);}
   return objs;
 }
@@ -3761,7 +3863,7 @@ root.FCCore = {
   KroganBezier, kroganSimplifyContour,
   uid, clamp, lerp, clone, nz, hexToRgb, rgbToHex, lerpHex, rgba,
   newT, matOf, mmul, minv, mapply, decompose, node, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
-  starDefaults, starContour, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
+  starDefaults, starContour, addStarTip, arrowContour, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
   groupEntries, drawUnits, maskedDraw, groupAlpha, lerpAngleTween, tweenPairs, shapeTweenIssues, ease, bezierEase, morphContours, evalLayerObjs, evalDoc, kfIndexAt, kfAt, kfFor, sortKfs, ensureEditable, insertKeyframe, insertFrames, removeFrames,
   beginRenderEval, endRenderEval,
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,
