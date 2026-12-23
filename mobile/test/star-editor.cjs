@@ -6,6 +6,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const p=await browser.newPage({viewport:mobile?{width:375,height:545}:{width:1280,height:850},hasTouch:mobile,isMobile:mobile});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(2500);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
+ await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
  await p.setContent(html.slice(0,i)+'\nwindow.M={S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
  await p.locator('#mFoot .primary').click();
  await p.evaluate(()=>{M.loadDoc(M.C.mkDoc());M.setTool('star')});
@@ -59,6 +60,30 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await swipe(180,265,0,24);assert(await radius()<100);
  await button('Back').tap();await button('Cancel').tap();
  assert.equal((await shape()).outer,initial.outer);
+ const edit=p.locator('#starCountHUD button'),bg=dialog.locator('.starBackground');
+ await edit.tap();assert.equal(await bg.innerText(),'Grid');
+ await bg.tap();assert.equal(await bg.innerText(),'Transparency');
+ await button('Cancel').tap();await edit.tap();assert.equal(await bg.innerText(),'Transparency');
+ await bg.tap();assert.equal(await bg.innerText(),'White');await bg.tap();
+ await button('Curves').tap();
+ assert(await button('Tip curve').isDisabled());assert(await button('Valley curve').isDisabled());
+ await button('Left curve').tap();await swipe(150,225,-20,35);
+ await button('Back').tap();await button('Right curve').tap();await swipe(150,225,22,32);
+ await button('Straighten').tap();assert(await button('Straighten').isDisabled());
+ await button('Undo').tap();assert(await button('Straighten').isEnabled());
+ await button('Redo').tap();await button('Back').tap();await button('Done').tap();
+ const curves=(await shape()).curves;
+ assert(curves.left.bend&&curves.left.slide);assert.deepEqual(curves.right,{bend:0,slide:0});
+ await edit.tap();
+ await button('Trim tips').tap();await swipe(170,200,0,20);await button('Back').tap();
+ await button('Valley width').tap();await swipe(170,200,30,20);await button('Back').tap();
+ await button('Curves').tap();
+ for(const label of ['Tip curve','Valley curve']){
+   await button(label).tap();await swipe(150,225,12,16);
+   assert(await button('Straighten').isEnabled());await button('Back').tap();
+ }
+ await button('Done').tap();
+ const result=(await shape()).curves;assert(result.tip.bend&&result.root.bend);
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
 })();

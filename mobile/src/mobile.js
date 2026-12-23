@@ -623,15 +623,55 @@ starEditButton.onclick=()=>{
   });
   outline.closePath();
   const labels={outer:'Outer radius',clip:'Trim tips',left:'Left tip',right:'Right tip',inner:'Inner radius',gap:'Valley width',outerAngle:'Turn tips',innerAngle:'Turn valleys',points:'Star points'};
+  const roles=['tip','right','root','left'];
+  Object.assign(labels,{cLeft:'Left curve',cRight:'Right curve',cTip:'Tip curve',cRoot:'Valley curve'});
+  const roleOf=key=>key.startsWith('c')&&roles.find(r=>r===key.slice(1).toLowerCase());
   const box=document.createElement('dialog');
   box.id='starEditor';
   box.innerHTML=`<header><button>Back</button><button>Undo</button><button>Redo</button><button class="primary">Done</button></header>
-    <strong>Drag a control to adjust</strong><canvas></canvas>
+    <strong>Drag a control to adjust</strong><div class="starView"><canvas></canvas><button class="starBackground" aria-label="Change background"></button><button class="straight" hidden>Straighten</button></div>
     <aside aria-label="Star points" role="spinbutton" aria-valuemin="3" aria-valuemax="64"><div></div></aside>
-    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}</section>`;
+    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}<button class="curveMenu">Curves</button></section>`;
   document.body.append(box);
   const [back,undo,redo,done]=box.querySelectorAll('header button'),canvas=box.querySelector('canvas'),title=box.querySelector('strong');
-  let active='',drag=null,zoom=1;
+  let active='',drag=null,zoom=1,curves=false;
+  const backgrounds=['Grid','Transparency','White'],pref='oskyn.starBackground';
+  const bg=box.querySelector('.starBackground'),straight=box.querySelector('.straight');
+  let background='Grid';
+  try{const saved=localStorage.getItem(pref);if(backgrounds.includes(saved))background=saved;}catch{}
+  bg.onclick=()=>{
+    background=backgrounds[(backgrounds.indexOf(background)+1)%3];
+    try{localStorage.setItem(pref,background);}catch{}
+    paint();
+  };
+  box.querySelector('.curveMenu').onclick=()=>{curves=true;mode('');};
+  straight.onclick=()=>{
+    const role=roleOf(active);
+    if(!role||drag)return;
+    const a=clone(draft.star);
+    a.curves[role]={bend:0,slide:0};
+    past.push(draft.star);future.length=0;restore(a);
+  };
+  function available(role){
+    const i=roles.indexOf(role),ns=draft.contours[0].nodes;
+    return Math.hypot(ns[i].x-ns[i+1].x,ns[i].y-ns[i+1].y)>1e-6*draft.star.outer;
+  }
+  function backdrop(ctx,w,h){
+    bg.textContent=background;
+    canvas.classList.toggle('checker',background==='Transparency');
+    if(background!=='Grid')return;
+    let step=originalRadius*zoom/5;
+    if(!(step>0))return;
+    while(step<2)step*=5;
+    ctx.save();
+    for(let i=-Math.ceil(Math.max(w,h)/step/2);i<=Math.ceil(Math.max(w,h)/step/2);i++){
+      ctx.strokeStyle=i%5?'#e4e9ef':'#bac6d3';
+      const x=i*step;
+      ctx.beginPath();ctx.moveTo(x,-h/2);ctx.lineTo(x,h/2);
+      ctx.moveTo(-w/2,x);ctx.lineTo(w/2,x);ctx.stroke();
+    }
+    ctx.restore();
+  }
   const wheel=box.querySelector('aside'),count=box.querySelector('[data-handle="points"]');
   // iOS may provide native switch feedback even when vibrate() is unavailable.
   const tick=document.createElement('label');
@@ -650,6 +690,8 @@ starEditButton.onclick=()=>{
     restore({...draft.star,points});
   }
   function handle(a,key){
+    const role=roleOf(key);
+    if(role)return {kind:'curve',role,ni:roles.indexOf(role),t:.5,x:0,y:0};
     const step=2*Math.PI/a.points,root=a.innerAngle+step/2;
     if(key==='left'||key==='right'){
       const ni=key==='left'?0:1,n=C.starContour(a).nodes[ni];
@@ -672,6 +714,10 @@ starEditButton.onclick=()=>{
     const space=Math.min(w,h);
     // Leave room to grow before fitting the view. Never zoom in on a shrinking star.
     zoom=compare?Math.min(space*.32/originalRadius,space*.43/a.outer):space*.42/a.outer;
+    const b=localBounds(draft),t=one.o.t;
+    const reach=Math.max(-b.x0,b.x1,-b.y0,b.y1);
+    zoom=Math.min(zoom,space*.45/reach);
+    backdrop(ctx,w,h);
     ctx.save();ctx.scale(zoom,zoom);C.drawObj(ctx,draft,{});ctx.restore();
     if(compare){
       ctx.save();ctx.scale(zoom,zoom);
@@ -680,7 +726,6 @@ starEditButton.onclick=()=>{
       ctx.strokeStyle='#475569';ctx.lineWidth=1.5/zoom;ctx.stroke(outline);
       ctx.restore();
     }
-    const b=localBounds(draft),t=one.o.t;
     const width=Math.abs((b.x1-b.x0)*t.sx),height=Math.abs((b.y1-b.y0)*t.sy);
     title.dataset.size=width.toFixed(1)+' × '+height.toFixed(1)+' px  ·  Outer radius '+Math.round(100*a.outer/originalRadius)+'%';
     title.dataset.compare=compare?'true':'false';
@@ -691,27 +736,53 @@ starEditButton.onclick=()=>{
         const n=a.points+i;
         return '<span>'+(n>=3&&n<=64?n:'')+'</span>';
       }).join('');
+    }else if(roleOf(active)){
+      const role=roleOf(active),ns=draft.contours[0].nodes,c=a.curves[role];
+      straight.disabled=!c.bend&&!c.slide;
+      ctx.save();ctx.scale(zoom,zoom);ctx.beginPath();
+      for(let i=roles.indexOf(role);i<ns.length;i+=4){
+        const n=ns[i],m=ns[(i+1)%ns.length];
+        ctx.moveTo(n.x,n.y);
+        ctx.bezierCurveTo(n.x+n.ox,n.y+n.oy,m.x+m.ix,m.y+m.iy,m.x,m.y);
+      }
+      ctx.strokeStyle='#493900';ctx.lineWidth=5/zoom;ctx.stroke();
+      ctx.strokeStyle='#ffe737';ctx.lineWidth=3/zoom;ctx.stroke();ctx.restore();
     }else if(active){
       const p=handle(a,active);
       ctx.beginPath();ctx.arc(p.x*zoom,p.y*zoom,9,0,2*Math.PI);
       ctx.fillStyle='#ffec33';ctx.fill();ctx.strokeStyle='#202039';ctx.lineWidth=2;ctx.stroke();
     }
+    if(curves)for(const button of box.querySelectorAll('[data-handle^="c"]')){
+      const role=roleOf(button.dataset.handle);if(role)button.disabled=!available(role);
+    }
+    ctx.save();ctx.translate(-w/2,-h/2);
+    ctx.fillStyle='rgba(20,27,42,.88)';ctx.fillRect(6,6,Math.min(138,w-12),44);
+    ctx.fillStyle='white';ctx.font='bold 16px system-ui';
+    ctx.fillText('Radius '+Math.round(100*a.outer/originalRadius)+'%',13,25,124);
+    ctx.font='12px system-ui';ctx.fillText(width.toFixed(1)+' × '+height.toFixed(1)+' px',13,42,124);
+    ctx.restore();
     undo.disabled=!past.length;redo.disabled=!future.length;
   }
   function mode(key){
     active=key;box.classList.toggle('adjust',!!key);
     box.classList.toggle('counting',key==='points');
     title.textContent=key==='points'?'Star points · Swipe up or down':key?labels[key]+' · Swipe anywhere':'Tap or drag a control';
-    done.hidden=!!key;back.textContent=key?'Back':'Cancel';paint();
+    if(curves&&!key)title.textContent='Curves · Tap or drag an edge type';
+    straight.hidden=!roleOf(key);
+    for(const button of box.querySelectorAll('section button'))button.hidden=!!roleOf(button.dataset.handle||'')!==curves;
+    done.hidden=!!key;back.textContent=key||curves?'Back':'Cancel';paint();
   }
   function restore(a){
     draft.star=a;draft.contours=[C.starContour(a)];paint();
   }
   function travel(from,to){
-    if(!drag&&from.length){to.push(draft.star);restore(from.pop());}
+    if(!drag&&from.length){
+      to.push(draft.star);restore(from.pop());
+      if(roleOf(active)&&!available(roleOf(active)))mode('');
+    }
   }
   undo.onclick=()=>travel(past,future);redo.onclick=()=>travel(future,past);
-  back.onclick=()=>{if(!drag){if(active)mode('');else box.close();}};
+  back.onclick=()=>{if(!drag){if(active)mode('');else if(curves){curves=false;mode('');}else box.close();}};
   box.oncancel=e=>{e.preventDefault();back.click();};
   done.onclick=()=>{
     if(drag)return;
@@ -724,6 +795,7 @@ starEditButton.onclick=()=>{
   box.onpointerdown=e=>{
     if(coast)stopSpin();
     if(drag||!e.isPrimary||e.button!==0||e.target.closest('header'))return;
+    if(e.target.closest('.starView button')||e.target.disabled)return;
     const key=active||e.target.dataset.handle;if(!key)return;
     drag={key,id:e.pointerId,x:e.clientX,y:e.clientY,base:clone(draft.star),hit:key==="points"?null:handle(draft.star,key),lastY:e.clientY,time:e.timeStamp};
     box.setPointerCapture(e.pointerId);
