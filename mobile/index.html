@@ -16069,12 +16069,12 @@ function showHelp() {
     ...TOOLS.filter(t=>t.id).map(t=>[t.n.split(' (')[0]+(t.k?' · '+t.k:''),t.n,'[data-tool="'+t.id+'"]',({bone:'kauli skelets soft body',gradient:'gradients krāsa',select:'iezīmēt atlasīt',node:'mezgli',ellipse:'aplis bumba',camera:'kamera'})[t.id]||''])
   ];
   const lessons=[['01 · Bouncing Ball',[
-    'Start a 640 × 360 project at 24 fps. Draw a floor at Y = 320 on a separate layer and lock it.',
-    'On the Ball layer draw a 40 px circle. Keep its centre at X = 320. Set the centre Y at each key below. Use + Key before moving the ball.',
+    'Start a 640 × 360 project at 24 fps. Draw a floor at Y = 320 on a separate layer.',
+    'On Layer 1 draw a 40 px circle. Keep its X position constant. Set the centre Y at each key below. Use + Key before moving the ball.',
     'Frame 1 → 80   ·   13 → 300   ·   21 → 200   ·   29 → 300   ·   34 → 260   ·   39 → 300.',
     'Select the first key of each interval and choose Tween. In Frame → Easing, use Ease in for falls (1, 21, 34) and Ease out for rises (13, 29).',
-    'Preview through frame 48. The ball should slow at each peak and touch the floor without sinking. Hold the final pose. Save as 01-bouncing-ball.oskyn.json.'
-  ].join('\n\n'),null,'tutorial pamācība bumba lēciens kustība motion tween easing']];
+    'Preview through frame 48. The ball should slow at each peak and touch the floor without sinking. Hold the final pose. Open the downloaded example with File → Open.'
+  ].join('\n\n'),null,'tutorial pamācība bumba lēciens kustība motion tween easing','01-bouncing-ball.json']];
   const sections=[['Features',topics],['Shortcuts',rows],['Tutorials',lessons]];
   const body=openModal('Help',`<style>
     #helpFind{width:100%;height:40px;font-size:16px;padding:6px 10px}
@@ -16103,13 +16103,21 @@ function showHelp() {
       });
       if(!matches.length)return;
       if(query){const h=document.createElement('h4');h.textContent=name;list.append(h);}
-      for(const [title,text,selector] of matches){
+      for(const [title,text,selector,,project] of matches){
         const row=document.createElement('article'),label=document.createElement('strong'),p=document.createElement('p');
         if(selector){
           const b=document.createElement('button');b.textContent='Show me';b.className='btn';
           b.onclick=()=>{closeModal();helpReveal(selector);};row.append(b);
         }
-        label.textContent=title;p.textContent=text;row.append(label,p);list.append(row);
+        label.textContent=title;p.textContent=text;row.append(label);
+        if(project){
+          const link=document.createElement('a');
+          link.href='https://gap4456.github.io/oskyn/tutorials/'+project;
+          link.download=project;link.target='_blank';link.rel='noopener';
+          link.className='btn primary';link.style.cssText='display:flex;justify-content:center;align-items:center;min-height:44px;margin:8px 0';
+          link.textContent='Download project (.json)';row.append(link);
+        }
+        row.append(p);list.append(row);
       }
     });
     if(!list.children.length)list.textContent='No matches. Try a tool name or shortcut.';
