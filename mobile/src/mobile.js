@@ -159,7 +159,7 @@ tools.addEventListener('pointerdown',e=>{
   toolSwipe=null;
   if(e.pointerType!=='touch'||!e.target.closest('.tool'))return;
   toolSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
-  e.stopPropagation();
+  if(!e.target.closest('[data-tool=star]'))e.stopPropagation();
 },true);
 tools.addEventListener('pointermove',e=>{
   if(toolSwipe?.id===e.pointerId&&Math.hypot(toolSwipe.x-e.clientX,toolSwipe.y-e.clientY)>9)toolSwipe.moved=true;
@@ -697,7 +697,7 @@ starEditButton.onclick=()=>{
   box.innerHTML=`<header><button>Back</button><button>Undo</button><button>Redo</button><button class="primary">Done</button></header>
     <strong>Drag a control to adjust</strong><div class="starView"><canvas></canvas><button class="starBackground" aria-label="Change background"></button><button class="straight" hidden>Straighten</button></div>
     <aside aria-label="Star points" role="spinbutton" aria-valuemin="3" aria-valuemax="64"><div></div></aside>
-    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}<button class="curveMenu">Curves</button><button class="tipMenu">Tip nodes</button></section>
+    <section>${Object.entries(labels).map(([k,v])=>'<button data-handle="'+k+'">'+v+'</button>').join('')}<button class="curveMenu">Curves</button><button class="templateMenu">▦ Templates</button><button class="tipMenu">Tip nodes</button></section>
     <div class="tipList" hidden></div>`;
   document.body.append(box);
   const [back,undo,redo,done]=box.querySelectorAll('header button'),canvas=box.querySelector('canvas'),title=box.querySelector('strong');
@@ -721,11 +721,20 @@ starEditButton.onclick=()=>{
   };
   const demos=starButtonDemos(box);
   const tipMenu=box.querySelector('.tipMenu'),tipList=box.querySelector('.tipList');
+  const templates=box.querySelector('.templateMenu');
+  templates.onclick=()=>{
+    demos(false);
+    const gallery=starGallery(draft.star,shape=>{
+      past.push(draft.star);future.length=0;restore(shape);
+    });
+    gallery.addEventListener('close',()=>{if(box.open)mode('');},{once:true});
+  };
   let browsingTips=false;
   tipMenu.onclick=()=>{browsingTips=true;mode('');};
   function showTips(){
     const n=draft.star.tipNodes?.length||0;
     tipMenu.hidden=curves||(!n&&!tipReady(draft.star));
+    templates.style.gridColumn=tipMenu.hidden?'1/-1':'span 2';
     tipList.hidden=!browsingTips||!!active;
     box.querySelector('section').hidden=browsingTips;
     if(tipList.hidden)return;

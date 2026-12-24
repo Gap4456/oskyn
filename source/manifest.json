@@ -53,6 +53,7 @@
   "src/panel-layout.js",
   "src/skew-tool.js",
   "src/shaper.js",
+  "src/star-templates.js",
   "src/multi-transform.js",
   "src/sprite-pivot.js",
   "src/attachment.js",

@@ -45,7 +45,7 @@ function shapeActiveKind(){return shapeKind(singleSel()?.o)||(['star','rect','el
 function shapeRemember(o){const kind=shapeKind(o);if(kind==='star'){
   const star=clone(o.star),radius=star.outer;for(const k of ['outer','inner','clip'])star[k]/=radius;SHAPER.star=star;
 }else if(kind==='rect')SHAPER.rect=shapeRectData(o).r.slice();}
-function shapeResetSession(){SHAPER.enabled={rect:false,ellipse:false,star:true};SHAPER.star=null;SHAPER.rect=null;SHAPER.hover=null;}
+function shapeResetSession(){SHAPER.template=null;SHAPER.enabled={rect:false,ellipse:false,star:true};SHAPER.star=null;SHAPER.rect=null;SHAPER.hover=null;}
 function shapeToggle(){
   if(S.drag||S.draw||REC.armed){protest('Shaper: finish the current gesture and leave Record mode first.');return;}
   const one=shapeChosen(),kind=shapeActiveKind();if(!kind)return;
@@ -56,7 +56,7 @@ function shapeToggle(){
 function shapeReset(){
   if(S.drag||S.draw||REC.armed){protest('Reset shape: finish the current gesture and leave Record mode first.');return;}
   const one=shapeChosen(),kind=shapeActiveKind();if(!kind||singleSel()&&!one)return;
-  if(kind==='star')SHAPER.star=null;if(kind==='rect')SHAPER.rect=null;
+  if(kind==='star'){SHAPER.star=null;SHAPER.template=null;}if(kind==='rect')SHAPER.rect=null;
   if(one){pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);const o=findEditable(one.lid,one.id);
     if(kind==='star'){o.star=C.starDefaults(o.star.outer);shapePut(o,C.starContour(o.star));}
     if(kind==='rect'){shapeRectPrepare(one);o.shapeRect=clone(shapeRectData(o));o.shapeRect.r=[0,0,0,0];shapeRectWrite(o);}
@@ -84,7 +84,7 @@ const shapeSetTool=setTool;setTool=function(id){
 };
 const shapeRefreshProps=refreshProps;refreshProps=function(){shapeRefreshProps();shapeSync();};
 const shapeSessions=new Map();
-function shapeSaveSession(){const key=projectSession().active;if(key)shapeSessions.set(key,clone({enabled:SHAPER.enabled,star:SHAPER.star,rect:SHAPER.rect}));}
+function shapeSaveSession(){const key=projectSession().active;if(key)shapeSessions.set(key,clone({enabled:SHAPER.enabled,template:SHAPER.template,star:SHAPER.star,rect:SHAPER.rect}));}
 const shapeSwitchProject=switchProject;switchProject=function(id){shapeSaveSession();const result=shapeSwitchProject(id);shapeResetSession();const saved=shapeSessions.get(projectSession().active);if(saved)Object.assign(SHAPER,clone(saved));shapeSync();invalidate();return result;};
 const shapeOpenProject=openProjectDoc;openProjectDoc=function(...args){shapeSaveSession();shapeResetSession();return shapeOpenProject(...args);};
 const shapeNewDoc=newDoc;newDoc=function(){shapeResetSession();return shapeNewDoc();};

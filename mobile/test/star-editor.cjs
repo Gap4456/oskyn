@@ -17,7 +17,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  }
  await swipe(174,240,0,-38);
  const shape=()=>p.evaluate(()=>M.singleSel().o.star),initial=await shape();
- await p.locator('#starCountHUD button:not(#addStarTip)').tap();
+ await p.locator('#starCountHUD button:not(#addStarTip):not(#starTemplates)').tap();
  const dialog=p.locator('#starEditor'),tip=dialog.locator('[data-handle="right"]');
  const demos=dialog.locator('section button canvas');
  const frames=()=>demos.evaluateAll(items=>items.map(c=>c.toDataURL()));
@@ -51,13 +51,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await button('Done').tap();
  const a=await shape();assert(a.corners.right.depth>0);assert(a.corners.right.turn);
  await p.locator('#bUndo').tap();assert.deepEqual(await shape(),initial);
- await p.locator("#starCountHUD button:not(#addStarTip)").tap();
+ await p.locator("#starCountHUD button:not(#addStarTip):not(#starTemplates)").tap();
  await dialog.locator("[data-handle=gap]").tap();
  const angle=initial.innerAngle+Math.PI/initial.points;
  await swipe(180,265,90*Math.sin(angle),-90*Math.cos(angle));
  await button("Back").tap();await button("Done").tap();
  assert.equal((await shape()).gap,0);
- await p.locator('#starCountHUD button:not(#addStarTip)').tap();
+ await p.locator('#starCountHUD button:not(#addStarTip):not(#starTemplates)').tap();
  await dialog.locator('[data-handle=outer]').tap();
  const radius=async()=>parseInt((await dialog.locator('strong').getAttribute('data-size')).split('radius ')[1]);
  assert.equal(await radius(),100);
@@ -69,7 +69,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await swipe(180,265,0,24);assert(await radius()<100);
  await button('Back').tap();await button('Cancel').tap();
  assert.equal((await shape()).outer,initial.outer);
- const edit=p.locator('#starCountHUD button:not(#addStarTip)'),bg=dialog.locator('.starBackground');
+ const edit=p.locator('#starCountHUD button:not(#addStarTip):not(#starTemplates)'),bg=dialog.locator('.starBackground');
  await edit.tap();assert.equal(await bg.innerText(),'Grid');
  await bg.tap();assert.equal(await bg.innerText(),'Transparency');
  await button('Cancel').tap();await edit.tap();assert.equal(await bg.innerText(),'Transparency');

@@ -209,6 +209,7 @@ function buildTools() {
     b.addEventListener('click', e => {if(t.id==='mirror'){if(!b.dataset.mirrorDragged)mirrorBegin();return;}if(t.id==='deform'){if(!b.dataset.deformDragged)deformBegin();return;}setTool(t.id);if(t.id==='dropper')screenDropper(e.altKey);});
     if(t.id==='mirror')b.addEventListener('pointerdown',e=>{if(e.button===0){MIR.palette={x:e.clientX,y:e.clientY,button:b,started:false};b.setPointerCapture(e.pointerId);}});
     if(t.id==='deform')b.addEventListener('pointerdown',e=>{if(e.button===0){DEFORM.palette={x:e.clientX,y:e.clientY,button:b,started:false};b.setPointerCapture(e.pointerId);}});
+    if(t.id==='star')starTemplateHold(b);
     box.appendChild(b);
   }
   const sw = document.createElement('div');
@@ -1096,6 +1097,7 @@ function starHUD(){
     const o=findEditable(one.lid,one.id);C.addStarTip(o.star);o.contours=[C.starContour(o.star)];commit();
   };
   box.append(extra);
+  starTemplateButton(box,input);
   box.addEventListener('pointerdown',e=>e.stopPropagation());box.addEventListener('dblclick',e=>e.stopPropagation());
   input.addEventListener('change',()=>{const one=starSelection(),n=Math.round(+input.value);if(!one||!Number.isFinite(n)||n<3||n>64||REC.armed){invalidate();return;}if(n===one.o.star.points)return;pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);const o=findEditable(one.lid,one.id);o.star.points=n;o.contours=[C.starContour(o.star)];commit();});
   let drag=null;
@@ -1107,7 +1109,7 @@ function starDraw(ctx){
   arrowDraw(ctx);
   starHUD();const one=starSelection();starCountHUD.style.display=one&&!S.playing?'block':'none';if(!one||S.playing)return;
   const o=one.o,a=o.star,rect=stage.getBoundingClientRect(),center=starPoint(o,0,0),offset=S.starHudOffsets?.get(one.id)||[0,0];
-  starCountHUD.style.left=rect.left+center[0]-32+offset[0]+'px';starCountHUD.style.top=rect.top+center[1]-24+offset[1]+'px';
+  starCountHUD.style.left=rect.left+center[0]-starCountHUD.offsetWidth/2+offset[0]+'px';starCountHUD.style.top=rect.top+center[1]-24+offset[1]+'px';
   $('#addStarTip').hidden=!tipReady(a);
   if(document.activeElement!==starCountInput)starCountInput.value=a.points;
   ctx.save();ctx.strokeStyle=CSSV.accent;ctx.lineWidth=1.3;ctx.setLineDash([6,5]);
@@ -1133,7 +1135,7 @@ function finishShape(d) {
   }
   if (b.w * S.view.z < 3 || b.h * S.view.z < 3) return;
   if(d.type==='star'){
-    const radius=Math.min(b.w,b.h)/2,star=C.starDefaults(radius),o=C.mkPath([C.starContour(star)],currentPaint(false),{x:b.cx,y:b.cy,sx:b.w/(radius*2),sy:b.h/(radius*2)});
+    const radius=Math.min(b.w,b.h)/2,star=drawingStar(radius),o=C.mkPath([C.starContour(star)],currentPaint(false),{x:b.cx,y:b.cy,sx:b.w/(radius*2),sy:b.h/(radius*2)});
     o.star=star;o.pivot=[0,0];S.nodeSel=null;addObject(o);return;
   }
   const c = d.type === 'rect' ? C.rectContour(b.w, b.h, S.style.radius) : C.ellipseContour(b.w / 2, b.h / 2);
@@ -1172,7 +1174,7 @@ function drawPreview(ctx) {
       ctx.beginPath();
     }
     else if(d.type==='star'){
-      const radius=Math.max(.01,Math.min(b.w,b.h)/2),local=new Path2D(),path=new Path2D();C.tracePath(local,[C.starContour(C.starDefaults(radius))]);
+      const radius=Math.max(.01,Math.min(b.w,b.h)/2),local=new Path2D(),path=new Path2D();C.tracePath(local,[C.starContour(drawingStar(radius))]);
       const center=w2s(b.cx,b.cy);path.addPath(local,new DOMMatrix([S.view.z*b.w/(radius*2),0,0,S.view.z*b.h/(radius*2),...center]));ctx.stroke(path);
     }
     else ctx.ellipse((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, Math.abs(c[0] - a[0]) / 2, Math.abs(c[1] - a[1]) / 2, 0, 0, Math.PI * 2);

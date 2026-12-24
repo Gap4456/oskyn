@@ -250,3 +250,7 @@ body.oskyn-mobile #addStarTip,#starEditor section[hidden],#starEditor .tipList[h
 #starEditor .starDemos button:has(canvas) {display:grid;place-items:center;background:color-mix(in srgb,var(--panel) 30%,white);border:1px solid var(--line);border-radius:8px;padding:2px;}
 #starEditor .starDemos button canvas {display:block;width:clamp(42px,10dvh,64px);height:auto;max-width:100%;aspect-ratio:1;background:transparent;pointer-events:none;}
 #starEditor .starDemos button:active {outline:2px solid var(--accent);outline-offset:-2px;}
+body.oskyn-mobile #starCountHUD {width:64px!important}
+body.oskyn-mobile #starTemplates {display:none!important}
+#starEditor .starDemos .tipMenu {grid-column:span 2}
+#starEditor .templateMenu {color:var(--accent);font-weight:bold}
