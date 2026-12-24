@@ -3395,9 +3395,90 @@ function showHelp() {
     ['F5 / F6 / F7', 'Insert frame / keyframe / blank keyframe'], ['⇧F5 / ⇧F6', 'Remove selected frames / clear keyframe'], [', and .', 'Previous / next frame'],
     ['Q (Record armed)', 'Hold while dragging objects, nodes, curves or ellipse mouth handles to record keyframes'], ['Enter', 'Play or stop (finishes a pen path)'], ['Ctrl+Shift+G', 'Ungroup existing groups'], ['Ctrl+C X V D', 'Copy, cut, paste, duplicate'], ['Ctrl+Alt+V', 'Paste in the original position'],
     ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Nudge (⇧ = 10 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
-  openModal('Keyboard shortcuts', '<table>' + rows.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table><p class="hint">Right-click a timeline cell for frame and tween actions. Editing a frame inside a tween adds a keyframe there.</p><p class="hint">oskyn ' + APP_VERSION + ' · Something broken? File → Report a problem.</p>');
+  rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
+  const phone=document.body.classList.contains('oskyn-mobile');
+  const topics=[
+    ['Smart Stroke · Σ','Use Selection (V) to select two or more filled shapes on unlocked layers. Choose Σ in '+(phone?'More (⋯)':'the top bar')+'. In Object → Σ Outline, leave Keep individual strokes off for a single shared outline. Select a member and press Σ again to remove it.','#bSmart','kontūra viena līnija apmale kopīga līnija outline border'],
+    ['Motion tween','Place the object on the first keyframe. Insert a later key with + Key, move the object there, then select the first key and choose Tween. Set Easing in Frame.','[data-fr="motion"]','kustība pārvietošana bumba'],
+    ['Shape tween','Create two keyframes with compatible vector shapes. Edit the second shape, return to the first key and choose Shape.','[data-fr="shape"]','forma morph'],
+    ['Keyframes','Use + Key to copy the current pose into a new keyframe. + Blank starts empty. Editing inside a tween adds a key there.','[data-fr="key"]','kadrs kadri atslēgkadrs'],
+    ['Onion skin','Show neighbouring frames as faint references. '+(phone?'Hold':'Right-click')+' a timeline cell for frame options.','#pOnion','spoks ghost sīpols'],
+    ['Attachment Point','Select the object that should follow. Choose Attachment Point and pick the target node. Keep offset preserves the distance from the pivot to the node.','#attachPoint','piesaiste piesaistīt cepure'],
+    ['Star templates','Hold Star / Cog before drawing. For an existing star, '+(phone?'open Edit → Templates.':'click ▦ beside the point count.')+' Use My templates to save and share your shapes.','[data-tool="star"]','zvaigzne sagataves āboliņš clover mutate'],
+    ['Arrow attachments','Select an arrow and open Edit. Attach tail and Attach tip connect to object pivots or nodes.','[data-tool="arrow"]','bulta'],
+    ['Export','Choose a format, frame range and size. Use camera exports the camera view. Use HTML5 for interactive scripts.','#mExport','gif video png svg eksportēt'],
+    ['Edit across frames · ∞','Select an object, open Object and choose Edit across frames to change its appearance on several keys.','#across','opacity blur stroke krāsa caurspīdīgums'],
+    ...TOOLS.filter(t=>t.id).map(t=>[t.n.split(' (')[0]+(t.k?' · '+t.k:''),t.n,'[data-tool="'+t.id+'"]',({bone:'kauli skelets soft body',gradient:'gradients krāsa',select:'iezīmēt atlasīt',node:'mezgli',ellipse:'aplis bumba',camera:'kamera'})[t.id]||''])
+  ];
+  const lessons=[['01 · Bouncing Ball',[
+    'Start a 640 × 360 project at 24 fps. Draw a floor at Y = 320 on a separate layer and lock it.',
+    'On the Ball layer draw a 40 px circle. Keep its centre at X = 320. Set the centre Y at each key below. Use + Key before moving the ball.',
+    'Frame 1 → 80   ·   13 → 300   ·   21 → 200   ·   29 → 300   ·   34 → 260   ·   39 → 300.',
+    'Select the first key of each interval and choose Tween. In Frame → Easing, use Ease in for falls (1, 21, 34) and Ease out for rises (13, 29).',
+    'Preview through frame 48. The ball should slow at each peak and touch the floor without sinking. Hold the final pose. Save as 01-bouncing-ball.oskyn.json.'
+  ].join('\n\n'),null,'tutorial pamācība bumba lēciens kustība motion tween easing']];
+  const sections=[['Features',topics],['Shortcuts',rows],['Tutorials',lessons]];
+  const body=openModal('Help',`<style>
+    #helpFind{width:100%;height:40px;font-size:16px;padding:6px 10px}
+    #helpTabs{display:flex;gap:4px;margin:9px 0}
+    #helpTabs button{flex:1;padding:5px 2px;min-height:36px}
+    #helpTabs button[aria-pressed=true]{background:var(--accent);color:var(--accentFg,white)}
+    #helpList{max-height:48dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+    #helpList article{border-top:1px solid var(--line);padding:10px 4px;display:flow-root}
+    #helpList p{white-space:pre-line;margin:4px 0;line-height:1.5}
+    #helpList button{float:right;margin:0 0 5px 8px;min-height:36px}
+    #helpList h4{margin:8px 0;color:var(--accent)}
+    </style><input id="helpFind" type="search" autocomplete="off" placeholder="Search features, shortcuts, tutorials" aria-label="Search Help">
+    <div id="helpTabs"></div><div id="helpList"></div><p class="hint">Oskyn ${APP_VERSION} · File → Report a problem</p>`);
+  const input=body.querySelector('#helpFind'),tabs=body.querySelector('#helpTabs'),list=body.querySelector('#helpList');
+  let tab=0;
+  const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  function render(){
+    list.replaceChildren();list.scrollTop=0;
+    const query=normalize(input.value.trim()),terms=query.split(/\s+/);
+    sections.forEach(([name,items],i)=>{
+      tabs.children[i].setAttribute('aria-pressed',String(!query&&tab===i));
+      if(!query&&tab!==i)return;
+      const matches=items.filter(([title,text,,tags])=>{
+        const words=normalize([name,title,text,tags].join(' '));
+        return terms.every(t=>words.includes(t));
+      });
+      if(!matches.length)return;
+      if(query){const h=document.createElement('h4');h.textContent=name;list.append(h);}
+      for(const [title,text,selector] of matches){
+        const row=document.createElement('article'),label=document.createElement('strong'),p=document.createElement('p');
+        if(selector){
+          const b=document.createElement('button');b.textContent='Show me';b.className='btn';
+          b.onclick=()=>{closeModal();helpReveal(selector);};row.append(b);
+        }
+        label.textContent=title;p.textContent=text;row.append(label,p);list.append(row);
+      }
+    });
+    if(!list.children.length)list.textContent='No matches. Try a tool name or shortcut.';
+  }
+  sections.forEach(([name],i)=>{
+    const b=document.createElement('button');b.className='btn';b.textContent=name;
+    b.onclick=()=>{input.value='';tab=i;render();};tabs.append(b);
+  });
+  input.oninput=render;render();
+  if(!phone)input.focus();
 }
-
+let helpPanel=()=>{};
+function helpReveal(selector){
+  let target=$(selector);
+  if(!target)return;
+  if(target.closest('#kSelectBar')&&S.tool!=='select'){
+    target=$('[data-tool="select"]');toast('Choose Selection first, then select your artwork.');
+  }
+  if(selector==='#across')setTab('obj');
+  helpPanel(target);
+  requestAnimationFrame(()=>{
+    target.scrollIntoView({block:'nearest',inline:'center'});
+    const old=target.style.outline;
+    target.style.outline='3px solid #ef6342';
+    setTimeout(()=>{target.style.outline=old;},3200);
+  });
+}
 
 /* ---------- sounds ---------- */
 function persistSounds(){recordAudioPrune();}
@@ -4122,6 +4203,9 @@ window.addEventListener('keydown', (e) => {
   if (k === 'F8') { e.preventDefault(); if (!modalBg.classList.contains('on')) { convertToSymbol(); setTab('lib'); } return; }
   if (modalBg.classList.contains('on')) return;
   if (typing) { if (k === 'Enter' && tag === 'input') t.blur(); return; }
+  if(mod&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='k'&&!t.isContentEditable){
+    e.preventDefault();showHelp();return;
+  }
   if (!mod && S.tool === 'fluid' && (k === '[' || k === ']')) { e.preventDefault(); const v = S.style.fb.size; window.__fbSet('size', k === ']' ? v + Math.max(1, Math.round(v * 0.15)) : v - Math.max(1, Math.round(v * 0.15))); return; }
   if (!mod && S.tool === 'eraser' && (k === '[' || k === ']')) { e.preventDefault(); const v = S.style.esize || 20; window.__setESize(k === ']' ? v + Math.max(1, Math.round(v * 0.15)) : v - Math.max(1, Math.round(v * 0.15))); return; }
   if (!mod && S.tool === 'brush' && (k === '[' || k === ']')) { e.preventDefault(); const v = S.style.bsize, nv = k === ']' ? v + Math.max(1, Math.round(v * 0.15)) : v - Math.max(1, Math.round(v * 0.15)); window.__setBSize(nv); return; }

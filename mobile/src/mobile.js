@@ -179,6 +179,14 @@ for(const [id,label,icon] of [['tools','Tools','✎'],['props','Properties','☷
   b.addEventListener('pointerup',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;if(Math.hypot(dx,dy)>12){mobileLastClick={button:b,time:performance.now()};mobileOpenPanel(id);}});
 }
 
+helpPanel=target=>{
+  mobileClosePanel();
+  if(mobileCommands.contains(target)){
+    if(mobileCommands.hidden)$('#mobileMore').click();
+    return;
+  }
+  for(const [id,panel] of Object.entries(mobile.panels))if(panel.box.contains(target)){mobileOpenPanel(id);return;}
+};
 function mobileTouchHelp(){openModal('Mobile preview','<p>Use the edge handles for Tools, Properties and Timeline. One panel opens at a time. Swipe inside a panel to scroll. The timeline toolbar and frames scroll independently left and right. Two fingers on the panel heading move the whole panel. ↑ scrolls to the start. Preview and Delete stay visible at the top.</p><p>Select one drawing and drag a round arrow to rotate it. Edit → Show transform handles adds resizing and pivot controls. Shift also reveals handles and keeps proportions when dragging a corner. Add Control to resize around the pivot. Shift snaps rotation to 15°. Two fingers on the canvas pan and zoom the drawing. A second finger cancels an unfinished single-finger edit. Hold a canvas object or a frame for its menu.</p><p>Tap Shift, Control or Alt to latch it, or hold it while drawing. The faint canvas reminders ignore touches. REC arms drag-to-record: drag an object, node or bone, then release to stop. Undo/Redo stay visible.</p><p>Save projects explicitly. Photo import and saving to Files must still be verified on a real iPhone. PWA/offline installation is not included in this preview.</p>');}
 function mobileEditMenu(pos){
   const one=singleSel(),nodeItems=S.tool==='node'&&nodeEditable(one?.o)&&!one.o.skin&&!one.o.skel?[
@@ -197,7 +205,7 @@ function mobileEditMenu(pos){
     {label:'Deselect',fn:()=>{S.sel=[];S.nodeSel=null;refreshProps();invalidate();}},
     {label:mobile.transform?'Hide resize and pivot':'Show transform handles',fn:()=>{mobile.transform=!mobile.transform;invalidate();}},
     {label:'Undo/Redo on '+(document.body.classList.contains('mobile-right-handed')?'left':'right'),fn:()=>document.body.classList.toggle('mobile-right-handed')},'-',
-    {label:'Touch help',fn:mobileTouchHelp}
+    {label:'Help & tutorials',fn:showHelp},{label:'Touch help',fn:mobileTouchHelp}
   ],pos);
 }
 function mobileResetPanels(){
@@ -214,7 +222,7 @@ $('#mFile').addEventListener('click',e=>{
     {label:'Import image…',fn:()=>$('#imgIn').click()},{label:'Save project',fn:saveProject},'-',
     {label:'Library & sounds…',fn:()=>{mobileOpenPanel('props');setTab('lib');}},
     {label:'Document settings…',fn:()=>{mobileOpenPanel('props');setTab('doc');}},
-    {label:'Preview animation',fn:openPreview},{label:'Reset panel positions',fn:mobileResetPanels},{label:'Report a problem…',fn:showReport},{label:'Touch help',fn:mobileTouchHelp}
+    {label:'Preview animation',fn:openPreview},{label:'Reset panel positions',fn:mobileResetPanels},{label:'Report a problem…',fn:showReport},{label:'Help & tutorials',fn:showHelp},{label:'Touch help',fn:mobileTouchHelp}
   ]);
 },true);
 
