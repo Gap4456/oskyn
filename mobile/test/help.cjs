@@ -18,6 +18,11 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await p.locator('#helpFind').waitFor();
  }
  await help();
+ const box=await p.locator("#modal").boundingBox();
+ for(const q of ["s","smart","smart stroke","smart stroke xyzxyz",""]){
+   await p.locator("#helpFind").fill(q);
+   assert.deepEqual(await p.locator("#modal").boundingBox(),box,q);
+ }
  await p.locator('#helpFind').fill('kontura');
  const row=p.locator('#helpList article').filter({hasText:'Smart Stroke'});
  await press(row.getByText('Show me'));
