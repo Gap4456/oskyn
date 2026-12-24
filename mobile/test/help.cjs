@@ -30,6 +30,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert(await p.locator('#bSmart').evaluate(b=>b.style.outline.includes('3px')&&b.getBoundingClientRect().width>0));
  await help();await press(p.locator('#helpTabs').getByText('Tutorials'));
  assert.match(await p.locator('#helpList').innerText(),/Bouncing Ball/);
+ await p.locator("#helpFind").fill("laterna");
+ assert.equal(await p.locator("#helpList a[download]").getAttribute("download"),"02-swinging-lantern.json");
  await p.locator('#helpFind').fill('F6');assert.match(await p.locator('#helpList').innerText(),/keyframe/);
  await p.locator('#helpFind').fill('āboliņš');
  await press(p.locator('#helpList button').first());await p.waitForTimeout(300);

@@ -3416,7 +3416,14 @@ function showHelp() {
     'Frame 1 → 80   ·   13 → 300   ·   21 → 200   ·   29 → 300   ·   34 → 260   ·   39 → 300.',
     'Select the first key of each interval and choose Tween. In Frame → Easing, use Ease in for falls (1, 21, 34) and Ease out for rises (13, 29).',
     'Preview through frame 48. The ball should slow at each peak and touch the floor without sinking. Hold the final pose. Open the downloaded example with File → Open.'
-  ].join('\n\n'),null,'tutorial pamācība bumba lēciens kustība motion tween easing','01-bouncing-ball.json']];
+  ].join('\n\n'),null,'tutorial pamācība bumba lēciens kustība motion tween easing','01-bouncing-ball.json'],
+  ['02 · The Swinging Lantern',[
+    'Intermediate · Bones and Edit across frames',
+    'Open the downloaded project with File → Open. Compare frames 1 and 25. On the chain layer, choose Bones (J) to see how the links bend as the lantern swings.',
+    'Select the light layer and scrub slowly. Watch how the animated symbols follow the bone in position and angle while their own five-frame loops keep playing.',
+    'Try a new glass colour. At frame 1, select the glass on the lantern layer, enable ∞ Edit across frames and change Fill. Check frames 25, 49 and 73 to see the new tint throughout the swing.',
+    'To change the flicker, open a symbol on the light layer. Select a shape inside it and use ∞ Edit across frames to recolour it. Return to the main scene and preview the swing. Turn ∞ off before editing a single keyframe.'
+  ].join('\n\n'),null,'tutorial pamācība laterna ķēde kauli bone attachments motion tween','02-swinging-lantern.json']];
   const sections=[['Features',topics],['Shortcuts',rows],['Tutorials',lessons]];
   const body=openModal('Help',`<style>
     #helpFind{width:100%;height:40px;font-size:16px;padding:6px 10px}

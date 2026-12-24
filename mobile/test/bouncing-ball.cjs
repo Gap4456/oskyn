@@ -14,7 +14,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  else await p.keyboard.press('Control+k');
  await p.locator('#helpTabs').getByText('Tutorials').click();
  const pending=p.waitForEvent('download');
- await p.locator('#helpList a[download]').click();
+ await p.locator('#helpList a[download="01-bouncing-ball.json"]').click();
  const dl=await pending,buffer=fs.readFileSync(await dl.path());
  assert(buffer.equals(fs.readFileSync(file)));
  await p.locator('#mFoot button').click();
