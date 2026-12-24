@@ -134,6 +134,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert(await p.evaluate(()=>!!window.ghost),"Ghost missing during inner radius adjustment");
  await button("Back").tap();
  await button('Cancel').tap();
+ // Select mode normally hides transform handles. Editing must still be available.
+ await p.evaluate(()=>{M.setTool('select');M.S.sel=[]});
+ await p.waitForTimeout(400);
+ const point=await p.evaluate(()=>{const o=M.S.doc.layers[0].kfs[0].objs[0],n=o.contours[0].nodes[0];return M.w2s(o.t.x+n.x,o.t.y+n.y)});
+ await p.touchscreen.tap(...point);await p.waitForTimeout(150);
+ assert((await shape())?.points);
+ await edit.tap();await button('Done').tap();
+ await edit.tap();await button('Cancel').tap();
  assert.deepEqual(errors,[]);console.log('PASS mobile star touch editor');
  }finally{await browser.close();}
 })();

@@ -16,19 +16,17 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await touch('touchStart',x,y);await touch('touchMove',x+dx,y+dy);await touch('touchEnd');
  }
  if(mobile)await p.locator('#mobileToolsToggle').tap();
- const tool=p.locator('[data-tool=star]').first();await tool.scrollIntoViewIfNeeded();
- await p.waitForTimeout(300);
- const r=await tool.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;
- if(mobile)await touch('touchStart',x,y);else{await p.mouse.move(x,y);await p.mouse.down();}
- await p.waitForTimeout(540);if(mobile)await touch('touchEnd');else await p.mouse.up();
- await p.locator('#mBody button').last().click();
+ const tool=p.locator('[data-tool=arrow]');
+ await tool.scrollIntoViewIfNeeded();
+ if(mobile)await tool.tap();else await tool.click();
+ assert.equal(await p.evaluate(()=>M.S.tool),'arrow');
  if(mobile)await swipe(100,245,165,0);else{await p.mouse.move(350,310);await p.mouse.down();await p.mouse.move(600,310);await p.mouse.up();}
  const read=()=>p.evaluate(()=>M.singleSel()?.o.arrow);
  assert((await read()).length>0);
  const box=p.locator('#arrowEditor'),btn=name=>box.getByRole('button',{name,exact:true});
- await p.locator('#arrowEdit').click();
- await btn('Spiral').click();
- await btn('Curved').click();await btn('Double head').click();await btn('Done').click();
+ await p.locator('#arrowEdit')[mobile?'tap':'click']();
+ await btn('Spiral')[mobile?'tap':'click']();
+ await btn('Curved')[mobile?'tap':'click']();await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
  assert.equal((await read()).mode,'Curved');assert((await read()).double);
  await p.evaluate(()=>{
    const {C,S}=M,o=M.singleSel().o,l=C.mkLayer('targets'),k=l.kfs[0];
@@ -39,7 +37,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  });
  const stage=await p.locator('#stage').boundingBox();
  for(const [key,x] of [['tail',70],['tip',270]]){
-   await p.locator('#arrowEdit').click();await btn('Attach '+key).click();
+   await p.locator('#arrowEdit')[mobile?'tap':'click']();await btn('Attach '+key)[mobile?'tap':'click']();
    if(mobile)await p.touchscreen.tap(stage.x+x,stage.y+310);
    else await p.mouse.click(stage.x+x,stage.y+310);
    await p.waitForTimeout(150);assert((await read())[key],key);

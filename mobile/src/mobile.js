@@ -137,7 +137,7 @@ modifierGroup.appendChild(mobileRecordButton);
 for(const p of Object.values(mobile.panels))new MutationObserver(()=>{if(!p.box.hidden)mobileApplyPanel(p);}).observe(p.inner,{childList:true,subtree:true});
 const layoutButton=$('#kToolLayout');
 layoutButton.remove();
-const toolNames={select:'Select',node:'Nodes',bucket:'Fill',dropper:'Pick color',star:arrowMode?'Arrow':'Star / Cog',deform:'Deform'};
+const toolNames={select:'Select',node:'Nodes',bucket:'Fill',dropper:'Pick color',star:'Star / Cog',deform:'Deform'};
 for(const b of tools.querySelectorAll('.tool')){
   const name=document.createElement('span');
   name.textContent=toolNames[b.dataset.tool]||b.getAttribute('aria-label').split(' (')[0];
@@ -159,7 +159,7 @@ tools.addEventListener('pointerdown',e=>{
   toolSwipe=null;
   if(e.pointerType!=='touch'||!e.target.closest('.tool'))return;
   toolSwipe={id:e.pointerId,x:e.clientX,y:e.clientY};
-  if(!e.target.closest('[data-tool=star]'))e.stopPropagation();
+  e.stopPropagation();
 },true);
 tools.addEventListener('pointermove',e=>{
   if(toolSwipe?.id===e.pointerId&&Math.hypot(toolSwipe.x-e.clientX,toolSwipe.y-e.clientY)>9)toolSwipe.moved=true;
@@ -670,7 +670,7 @@ function starButtonDemos(box){
 const starEditButton=document.createElement('button');
 starEditButton.textContent='⚙ Edit';
 starEditButton.onclick=()=>{
-  const one=starSelection();if(!one)return;
+  const one=starSelection(true);if(!one)return;
   if(REC.armed)return protest('Leave Record mode to change Star/Cog controls.');
   const draft=clone(one.o),past=[],future=[];
   draft.t={x:0,y:0,sx:1,sy:1,r:0};
@@ -997,8 +997,10 @@ function mobileGradientButton(){
 starDraw=ctx=>{
   mobileGradientButton();
   mobileDrawStar(ctx);
-  if(S.playing||starCountHUD.style.display==='none')return;
-  const one=starSelection();if(!one)return;
+  // Select mode can hide transform handles without hiding the shape editor.
+  const one=starSelection(true);
+  if(S.playing||!one)return;
+  starCountHUD.style.display='block';
   const o=one.o,m=matOf(o.t),r=o.star.outer*S.view.z;
   const [cx,cy]=starPoint(o,0,0),rx=r*Math.hypot(m[0],m[2]),ry=r*Math.hypot(m[1],m[3]);
   const safe=mobileSafe(),rect=stage.getBoundingClientRect();

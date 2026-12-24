@@ -9,6 +9,7 @@ const TOOLS = [
   { id: 'ellipse', k: 'O', n: 'Ellipse (Shift = circle, Alt = from centre)', svg: '<ellipse cx="10" cy="10" rx="7" ry="5.5"/>', cur: 'crosshair' },
   { id: 'line', k: 'L', n: 'Line (Shift = 45°)', svg: '<path d="M4 16L16 4"/>', cur: 'crosshair' },
   { id: 'star', k: 'U', n: 'Star / Cog (drag to draw a regular star; Shift + ring to turn)', svg: '<path d="M10 2l2.4 5.1 5.6.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.6-.8z"/>', cur: 'crosshair' },
+  { id: 'arrow', k: '', n: 'Arrow', svg: '<path d="M2 8h9V4l7 6-7 6v-4H2Z"/>', cur: 'crosshair' },
   { id: 'eraser', k: 'E', n: 'Eraser (cuts fills and lines on the active layer; [ and ] change size)', svg: '<path d="M7.5 16.5h8"/><path d="M4.2 11.8L11 5l4.2 4.2-6.8 6.8H6z"/><path d="M8 8.2l4.2 4.2"/>', cur: 'crosshair' },
   { id: 'text', k: 'T', n: 'Text (click to type; double-click text to edit)', svg: '<path d="M3.5 16.5L9.2 3.5h1.6l5.7 13M5.6 12h8.8"/>', cur: 'text' },
   { id: 'bucket', k: 'K', n: 'Paint bucket (Alt = stroke)', svg: '<path d="M4 10l5.5-5.5 6 6-5.5 5.5z"/><path d="M16.5 12.5c0 1.5 1.2 1.9 1.2 3.1a1.2 1.2 0 01-2.4 0c0-1.2 1.2-1.6 1.2-3.1z"/>', cur: 'cell' },
@@ -21,35 +22,7 @@ const TOOLS = [
   { id: 'hand', k: 'H', n: 'Hand (or hold Space)', svg: '<path d="M7 9.5V5a1.2 1.2 0 012.4 0v3.5V4a1.2 1.2 0 012.4 0v4.5V5a1.2 1.2 0 012.4 0v6.2c0 3-2 5-5 5-2.6 0-3.8-1.5-4.8-3.4L4 10.6a1.2 1.2 0 012-.8z"/>', cur: 'grab' },
   { id:'camera', k:'C', n:'Camera (drag to move, wheel to zoom)', svg:'<rect x="2" y="5" width="11" height="10" rx="2"/><path d="M13 8l5-3v10l-5-3z"/>', cur:'move' },
 ];
-let arrowMode=false,arrowPick=null;
-try{arrowMode=localStorage.getItem('oskyn.shapeTool')==='arrow';}catch{}
-function shapePalette(b){
-  const svg=b.querySelector('svg'),star=svg.innerHTML,title=b.title;
-  function show(){
-    svg.innerHTML=arrowMode?'<path d="M2 8h9V4l7 6-7 6v-4H2Z"/>':star;
-    b.title=arrowMode?'Arrow · Hold for Star (U)':title+' · Hold for Arrow';
-    b.setAttribute('aria-label',b.title);
-    const label=b.querySelector('span');if(label)label.textContent=arrowMode?'Arrow':'Star / Cog';
-  }
-  show();
-  let timer,x,y;
-  b.style.webkitTouchCallout='none';
-  b.oncontextmenu=e=>e.preventDefault();
-  b.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;
-    x=e.clientX;y=e.clientY;
-    timer=setTimeout(()=>{
-      const body=openModal('Shape tool','<div style="display:flex;gap:8px"><button style="flex:1;height:52px">☆ Star</button><button style="flex:1;height:52px">➜ Arrow</button></div>');
-      body.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{
-        arrowMode=!!i;show();closeModal();setTool('star');
-        try{localStorage.setItem('oskyn.shapeTool',i?'arrow':'star');}catch{}
-        b.click();
-      });
-    },460);
-  });
-  b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)clearTimeout(timer);});
-  for(const name of ['pointerup','pointercancel','pointerleave'])b.addEventListener(name,()=>clearTimeout(timer));
-}
+let arrowPick=null;
 function makeArrow(d){
   const x=d.cur.x-d.start.x,y=d.cur.y-d.start.y,L=Math.max(.01,Math.hypot(x,y));
   const a={mode:'Straight',length:L,shaft:L*.11,width:L*.34,head:L*.27,inset:0,taper:0,bend:-L*.3,turns:1.25,double:false};
@@ -61,7 +34,7 @@ arrowButton.id='arrowEdit';arrowButton.hidden=true;
 arrowButton.style.cssText='position:fixed;z-index:30;background:var(--panel);color:var(--fg);border:1px solid var(--accent);border-radius:8px;min-height:44px;padding:6px 12px';
 document.body.append(arrowButton);
 function arrowSelection(){
-  if(!['star','select'].includes(S.tool)||S.playing)return null;
+  if(!['arrow','select'].includes(S.tool)||S.playing)return null;
   const one=singleSel();return one?.o.arrow&&!getLayer(one.lid).locked?one:null;
 }
 function arrowSave(one,a,bake=false){
@@ -236,7 +209,6 @@ function buildTools() {
     b.addEventListener('click', e => {if(t.id==='mirror'){if(!b.dataset.mirrorDragged)mirrorBegin();return;}if(t.id==='deform'){if(!b.dataset.deformDragged)deformBegin();return;}setTool(t.id);if(t.id==='dropper')screenDropper(e.altKey);});
     if(t.id==='mirror')b.addEventListener('pointerdown',e=>{if(e.button===0){MIR.palette={x:e.clientX,y:e.clientY,button:b,started:false};b.setPointerCapture(e.pointerId);}});
     if(t.id==='deform')b.addEventListener('pointerdown',e=>{if(e.button===0){DEFORM.palette={x:e.clientX,y:e.clientY,button:b,started:false};b.setPointerCapture(e.pointerId);}});
-    if(t.id==='star')shapePalette(b);
     box.appendChild(b);
   }
   const sw = document.createElement('div');
@@ -521,7 +493,7 @@ function onDown(e) {
     case 'brush': if (canDraw()) S.draw = { type: 'brush', pts: [brushPt(p.w, e)] }; break;
     case 'fluid': if (canDraw()) S.draw = { type: 'fluid', pts: [brushPt(p.w, e)] }; break;
     case 'eraser': if (canDraw()) { S.draw = { type: 'erase', last: p.w, changed: false, undone: false }; eraseSweep(S.draw, p.w, p.w); S.brushHover = p.w; } break;
-    case 'line': case 'rect': case 'ellipse': case 'star': if (canDraw()) S.draw = { type: S.tool, start: ['rect','line'].includes(S.tool)?gridPoint(p.w):p.w, cur: ['rect','line'].includes(S.tool)?gridPoint(p.w):p.w, shift: e.shiftKey, alt: e.altKey || e.ctrlKey || e.metaKey }; break;
+    case 'line': case 'rect': case 'ellipse': case 'star': case 'arrow': if (canDraw()) S.draw = { type: S.tool, start: ['rect','line'].includes(S.tool)?gridPoint(p.w):p.w, cur: ['rect','line'].includes(S.tool)?gridPoint(p.w):p.w, shift: e.shiftKey, alt: e.altKey || e.ctrlKey || e.metaKey }; break;
     case 'bone': boneDown(e, p); break;
     case 'text': textDown(e, p); break;
     case 'bucket': bucketDown(e, p); break;
@@ -1015,7 +987,7 @@ function arcFinish(p){const one=arcSelection();if(!one)return false;const local=
 
 /* Star/Cog controls: radii, independent turns, valley width and repeated bends. */
 let starCountHUD=null,starCountInput=null;
-function starSelection(){if(selectionControlsHidden())return null;const one=singleSel();return one?.o.star&&['select','star'].includes(S.tool)&&!getLayer(one.lid).locked?one:null;}
+function starSelection(forEdit=false){if(!forEdit&&selectionControlsHidden())return null;const one=singleSel();return one?.o.star&&['select','star'].includes(S.tool)&&!getLayer(one.lid).locked?one:null;}
 function starPoint(o,r,angle){const p=mapply(matOf(o.t),r*Math.cos(angle),r*Math.sin(angle));return w2s(...p);}
 function tipReady(a){
   const [l,r]=C.starContour(a,true).nodes;
@@ -1149,7 +1121,7 @@ function starDraw(ctx){
 }
 
 function finishShape(d) {
-  if(d.type==='star'&&arrowMode){
+  if(d.type==='arrow'){
     const o=makeArrow(d);if(o.arrow.length*S.view.z>=4)addObject(o);return;
   }
   const b = boxFrom(d);
@@ -1193,7 +1165,7 @@ function drawPreview(ctx) {
     ctx.beginPath();
     if (d.type === 'line') { ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); }
     else if (d.type === 'rect') ctx.rect(Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1]));
-    else if(d.type==='star'&&arrowMode){
+    else if(d.type==='arrow'){
       const o=makeArrow(d);
       ctx.save();ctx.translate(S.view.px,S.view.py);ctx.scale(S.view.z,S.view.z);
       ctx.transform(...matOf(o.t));ctx.lineWidth=1.5/S.view.z;ctx.setLineDash([]);C.tracePath(ctx,o.contours);ctx.stroke();ctx.restore();

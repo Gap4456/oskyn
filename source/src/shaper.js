@@ -107,7 +107,7 @@ const shapeCommit=commit;commit=function(){for(const l of layers())for(const key
 const shapeNodeDrag=nodeDrag;nodeDrag=function(...args){const result=shapeNodeDrag(...args),d=S.drag;if(d?.started){if(d.o)shapeDetachChanged(d.o);for(const item of d.items||[])shapeDetachChanged(item.o);}return result;};
 const shapeCurveDrag=kCurveDrag;kCurveDrag=function(...args){const result=shapeCurveDrag(...args);if(S.drag?.started&&S.drag.o)shapeDetachChanged(S.drag.o);return result;};
 const shapeArcSelection=arcSelection;arcSelection=function(){const one=shapeArcSelection();return one&&SHAPER.enabled.ellipse&&shapeKind(one.o)==='ellipse'&&S.tool!=='node'?one:null;};
-const shapeStarSelection=starSelection;starSelection=function(){const one=shapeStarSelection();return one&&SHAPER.enabled.star&&shapeKind(one.o)==='star'?one:null;};
+const shapeStarSelection=starSelection;starSelection=function(forEdit=false){const one=shapeStarSelection(forEdit);return one&&(forEdit||SHAPER.enabled.star)&&shapeKind(one.o)==='star'?one:null;};
 // Keep existing explicit double-click conversion available, independently of
 // whether the special handles are displayed.
 const shapeArcFinish=arcFinish;arcFinish=function(p){const enabled=SHAPER.enabled.ellipse;SHAPER.enabled.ellipse=true;try{return shapeArcFinish(p);}finally{SHAPER.enabled.ellipse=enabled;shapeSync();}};
