@@ -19,7 +19,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const shape=()=>p.evaluate(()=>M.singleSel().o.star),initial=await shape();
  await p.locator('#starCountHUD button:not(#addStarTip)').tap();
  const dialog=p.locator('#starEditor'),tip=dialog.locator('[data-handle="right"]');
- await tip.tap();assert(await tip.isHidden());await buttonBack();
+ const demos=dialog.locator('section button canvas');
+ const frames=()=>demos.evaluateAll(items=>items.map(c=>c.toDataURL()));
+ assert.equal(await demos.count(),7);
+ const start=await frames();await p.waitForTimeout(740);
+ assert((await frames()).every((v,i)=>v!==start[i]));
+ assert.deepEqual(await shape(),initial);
+ await tip.tap();assert(await tip.isHidden());
+ const paused=await frames();await p.waitForTimeout(220);
+ assert.deepEqual(await frames(),paused);
+ await buttonBack();
  async function buttonBack(){await dialog.getByText("Back",{exact:true}).tap();}
  const b=await tip.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
  await swipe(x,y,2,2);await buttonBack();

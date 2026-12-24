@@ -606,6 +606,67 @@ setTool('select');mobileSyncModifiers();mobileSyncRecord();requestAnimationFrame
 const mobileDrawStar=starDraw;
 // Edit a local, upright copy so even very small stars have full-size handles.
 starHUD();
+// One clock, separate sample geometry. Never touch the edited star or its history.
+function starButtonDemos(box){
+  const samples=[],base=C.starContour(C.starDefaults(24));
+  for(const key of ['clip','left','right','inner','gap','outerAngle','innerAngle']){
+    const b=box.querySelector('[data-handle="'+key+'"]'),icon=document.createElement('canvas');
+    b.setAttribute('aria-label',b.textContent);
+    icon.setAttribute('aria-hidden','true');
+    icon.width=icon.height=168;
+    b.replaceChildren(icon);
+    samples.push([key,icon.getContext('2d')]);
+  }
+  function draw(key,ctx,t){
+    const a=C.starDefaults(24);
+    let point=0;
+    switch(key){
+      case 'clip':a.clip-=6.5*t;break;
+      case 'left':case 'right':{
+        // Move the upper corner diagonally outwards and down in equal steps.
+        const d=7*t;
+        a.corners[key]={turn:(key==='left'?-1:1)*Math.atan2(d,24-d),depth:1-Math.hypot(d,24-d)/24};
+        point=key==='left'?0:1;break;
+      }
+      case 'inner':a.inner+=8.2*t;point=3;break;
+      case 'gap':a.gap=.39*t;point=3;break;
+      case 'outerAngle':a.outerAngle+=.52*t;break;
+      case 'innerAngle':a.innerAngle+=.52*t;point=3;break;
+    }
+    const contour=C.starContour(a),n=contour.nodes[point];
+    ctx.setTransform(3,0,0,3,84,86);ctx.clearRect(-28,-29,56,57);
+    ctx.lineJoin='round';ctx.lineWidth=1.25;ctx.strokeStyle='#768299';ctx.setLineDash([2.4,2]);
+    ctx.beginPath();C.tracePath(ctx,[base]);ctx.stroke();
+    ctx.setLineDash([]);ctx.strokeStyle='#10152c';ctx.lineWidth=2;
+    ctx.beginPath();C.tracePath(ctx,[contour]);ctx.stroke();
+    const x=key==='clip'?(n.x+contour.nodes[1].x)/2:n.x;
+    ctx.beginPath();ctx.arc(x,n.y,3.3,0,2*Math.PI);ctx.fillStyle='#ffed36';ctx.fill();ctx.lineWidth=1.25;ctx.stroke();
+  }
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let timer=0,enabled=false;
+  function refresh(){
+    clearInterval(timer);timer=0;
+    if(!enabled||document.hidden||!box.open)return;
+    const start=performance.now();
+    function frame(){
+      const phase=((performance.now()-start)%2500)/2500;
+      const t=reduce.matches?1:.5-.5*Math.cos(Math.PI*clamp((Math.min(phase,1-phase)-.06)/.36,0,1));
+      for(const [key,ctx] of samples)draw(key,ctx,t);
+    }
+    frame();if(!reduce.matches)timer=setInterval(frame,1000/12);
+  }
+  document.addEventListener('visibilitychange',refresh);
+  reduce.addEventListener('change',refresh);
+  box.addEventListener('close',()=>{
+    clearInterval(timer);document.removeEventListener('visibilitychange',refresh);
+    reduce.removeEventListener('change',refresh);
+  },{once:true});
+  return on=>{
+    enabled=on;
+    box.querySelector('section').classList.toggle('starDemos',on);
+    refresh();
+  };
+}
 const starEditButton=document.createElement('button');
 starEditButton.textContent='⚙ Edit';
 starEditButton.onclick=()=>{
@@ -658,6 +719,7 @@ starEditButton.onclick=()=>{
     a.curves[role]={bend:0,slide:0};
     past.push(draft.star);future.length=0;restore(a);
   };
+  const demos=starButtonDemos(box);
   const tipMenu=box.querySelector('.tipMenu'),tipList=box.querySelector('.tipList');
   let browsingTips=false;
   tipMenu.onclick=()=>{browsingTips=true;mode('');};
@@ -810,6 +872,7 @@ starEditButton.onclick=()=>{
     straight.hidden=!roleOf(key);
     for(const button of box.querySelectorAll('section button'))button.hidden=!!roleOf(button.dataset.handle||'')!==curves;
     if(browsingTips&&!key)title.textContent='Tip nodes · Select a point';
+    demos(!key&&!curves&&!browsingTips);
     done.hidden=!!key;back.textContent=key||curves||browsingTips?'Back':'Cancel';paint();
   }
   function restore(a){

@@ -245,3 +245,8 @@ body.oskyn-mobile #addStarTip,#starEditor section[hidden],#starEditor .tipList[h
  #starEditor .tipList {max-height:100%;min-height:0;align-content:start;}
  #starEditor:not(.adjust) section button {min-height:clamp(28px,calc(16vh - 18px),44px);}
 }
+#starEditor section.starDemos {grid-template-columns:repeat(4,minmax(0,1fr));}
+#starEditor .starDemos :is([data-handle="points"],.curveMenu) {grid-column:span 2;}
+#starEditor .starDemos button:has(canvas) {display:grid;place-items:center;background:color-mix(in srgb,var(--panel) 30%,white);border:1px solid var(--line);border-radius:8px;padding:2px;}
+#starEditor .starDemos button canvas {display:block;width:clamp(42px,10dvh,64px);height:auto;max-width:100%;aspect-ratio:1;background:transparent;pointer-events:none;}
+#starEditor .starDemos button:active {outline:2px solid var(--accent);outline-offset:-2px;}
