@@ -1093,7 +1093,7 @@ function moveDrag(w, e) {
 }
 // Atgriež objekta rotācijas centru lokālajās koordinātās.
 function getPivot(o) {
-  if(o.arc)return [0,0];
+  if(o.arc&&!Array.isArray(o.pivot))return [0,0];
   // Ja objektam jau ir pielāgots pivot, izmantojam to.
   if (Array.isArray(o.pivot) && o.pivot.length === 2) {
     return o.pivot;
@@ -3848,7 +3848,7 @@ function mirrorUI(){
 
 /* KROGAN V1.7 — context-sensitive selection transforms. Preserve the world
    position of each object's own pivot when mirroring or rotating. */
-function kroganSelectionTransform(action) {
+function kroganSelectionTransform(action, degrees=90) {
   if (S.tool !== 'select' || !S.sel.length) return;
   const targets = S.sel.filter(q => findEval(q.lid, q.id)&&getLayer(q.lid)&&!getLayer(q.lid).locked);
   if (!targets.length) return;
@@ -3857,14 +3857,12 @@ function kroganSelectionTransform(action) {
   for (const q of targets) {
     const o = findEditable(q.lid, q.id);
     if (!o || !o.t) continue;
-    const b = localBounds(o);
-    const pivot = Array.isArray(o.pivot) && o.pivot.length === 2 ? o.pivot :
-      b ? [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] : [0, 0];
+    const pivot = getPivot(o);
     const oldPos = mapply(matOf(o.t), pivot[0], pivot[1]);
     if (action === 'flipH') {o.t.sx *= -1;o.t.r *= -1;}
     else if (action === 'flipV') {o.t.sy *= -1;o.t.r *= -1;}
-    else if (action === 'rotateL') o.t.r -= 90;
-    else if (action === 'rotateR') o.t.r += 90;
+    else if (action === 'rotateL') o.t.r -= degrees;
+    else if (action === 'rotateR') o.t.r += degrees;
     else continue;
     const newPos = mapply(matOf(o.t), pivot[0], pivot[1]);
     o.t.x += oldPos[0] - newPos[0];

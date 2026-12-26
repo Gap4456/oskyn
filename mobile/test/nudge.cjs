@@ -7,7 +7,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.setDefaultTimeout(8000);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
  await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
- await p.setContent(html.slice(0,i)+'\nwindow.M={GRID,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
+ await p.setContent(html.slice(0,i)+'\nwindow.M={GRID,getPivot,multiTransformState,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
  await p.locator('#mFoot .primary').click();
  await p.evaluate(()=>{
    const {C,S,GRID}=M;
@@ -42,6 +42,31 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await move('ArrowLeft',[0,1,2,3],-1,0);
  await move('Shift+ArrowRight',[0,1,2,3],10,0);
  await move('Control+ArrowUp',[0,1,2,3],0,-.1);
+ const pivot=()=>p.evaluate(()=>{const o=M.singleSel().o;return M.C.mapply(M.C.matOf(o.t),...M.getPivot(o))});
+ const origin=await pivot();
+ await move('Control+Alt+Shift+ArrowRight',[],0,0);
+ await move('Control+Alt+Shift+ArrowUp',[],0,0);
+ const center=await pivot();
+ assert(Math.hypot(center[0]-origin[0]-1,center[1]-origin[1]+1)<1e-6);
+ for(const [key,degrees] of [['Alt+ArrowUp',22.5],['Shift+Alt+ArrowLeft',-45],['Control+Alt+ArrowDown',-11.25],['Alt+ArrowRight',22.5]]){
+   const angle=()=>p.evaluate(()=>M.singleSel().o.t.r),before=await angle();
+   await p.keyboard.press(key);assert.equal(await angle(),before+degrees);
+   const pos=await pivot();assert(Math.hypot(pos[0]-center[0],pos[1]-center[1])<1e-6);
+ }
+ await p.evaluate(()=>{M.setTool('node');M.S.kNodeSelection=['0:0','0:1']});
+ const before=await points();
+ await p.keyboard.press('Shift+Alt+ArrowRight');
+ const after=await points();
+ after.forEach(([x,y],i)=>{
+   const [u,v]=before[i],a=i<2?Math.PI/4:0,dx=u-center[0],dy=v-center[1];
+   assert(Math.hypot(x-center[0]-dx*Math.cos(a)+dy*Math.sin(a),y-center[1]-dx*Math.sin(a)-dy*Math.cos(a))<1e-6);
+ });
+ await p.evaluate(()=>{M.setTool('select');const l=M.S.doc.layers[0];M.S.sel=l.kfs[0].objs.map(o=>({lid:l.id,id:o.id}))});
+ const shared=()=>p.evaluate(()=>M.multiTransformState().pivot);
+ const mid=await shared();
+ await move('Control+Alt+Shift+ArrowDown',[],0,0);
+ await p.keyboard.press('Alt+ArrowRight');
+ assert.deepEqual(await shared(),[mid[0],mid[1]+1]);
  assert.deepEqual(errors,[]);await p.close();console.log('PASS nudge',mobile);
  }
  }finally{await browser.close();}

@@ -51,6 +51,9 @@ function multiTransformMove(p,e){
     d.rollback={doc:snap(),undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel)};
     pushUndo();for(const lid of new Set(d.originals.map(s=>s.lid)))C.ensureEditable(getLayer(lid),S.frame);d.started=true;
   }
+  applyMultiRotation(d,degrees);
+}
+function applyMultiRotation(d,degrees){
   const r=degrees*Math.PI/180,c=Math.cos(r),s=Math.sin(r);d.degrees=degrees;
   for(const original of d.originals){const o=findEditable(original.lid,original.id);if(!o)continue;const t=original.t,dx=t.x-d.pivot[0],dy=t.y-d.pivot[1];o.t={...t,x:d.pivot[0]+c*dx-s*dy,y:d.pivot[1]+s*dx+c*dy,r:t.r+degrees};if(o.bind||o.sbind)C.freeBind.add(o.id);}
   MULTIX.poses=d.originals.map(s=>({lid:s.lid,id:s.id,t:{...findEditable(s.lid,s.id).t}}));invalidate();refreshTransformFields();

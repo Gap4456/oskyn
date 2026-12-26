@@ -2013,6 +2013,61 @@ function preparePasteCopies(copies,placement){
     }
   }
 }
+function nudgePivot(dx,dy){
+  if(REC.armed||!['select','node'].includes(S.tool))return;
+  const state=multiTransformState();
+  if(state){MULTIX.pivot=[state.pivot[0]+dx,state.pivot[1]+dy];invalidate();return;}
+  const one=singleSel();
+  if(!one||getLayer(one.lid).locked||one.o.skel||one.o.mirror)return;
+  pushUndo();C.ensureEditable(getLayer(one.lid),S.frame);
+  const o=findEditable(one.lid,one.id),m=matOf(o.t),[x,y]=mapply(m,...getPivot(o));
+  o.pivot=mapply(minv(m),x+dx,y+dy);
+  commit();
+}
+function rotateByKey(degrees){
+  if(REC.armed){protest('Leave Record mode before rotating with arrow keys.');return;}
+  if(S.tool==='select'){
+    const state=multiTransformState();
+    if(!state)return kroganSelectionTransform(degrees<0?'rotateL':'rotateR',Math.abs(degrees));
+    const originals=state.selected.map(({lid,id,o})=>({lid,id,t:clone(o.t)}));
+    for(const o of originals)o.plan=multiRotationPlan(o);
+    pushUndo();
+    for(const lid of new Set(originals.map(o=>o.lid)))C.ensureEditable(getLayer(lid),S.frame);
+    const d={originals,pivot:state.pivot};
+    applyMultiRotation(d,degrees);multiRotationChannels(d);commit();C.freeBind.clear();refreshAll();return;
+  }
+  if(S.tool!=='node')return;
+  const one=singleSel();
+  const refs=multiNodeActive()?multiNodeRefs():kNodeKeys().map(key=>({lid:one.lid,id:one.id,...kNodeFromKey(key)}));
+  const targets=refs.filter(r=>{
+    const o=findEval(r.lid,r.id);
+    return o&&!o.skin&&!o.skel&&!o.rig&&!getLayer(r.lid).locked&&o.contours?.[r.ci]?.nodes[r.ni];
+  });
+  if(!targets.length)return;
+  pushUndo();
+  for(const lid of new Set(targets.map(r=>r.lid)))C.ensureEditable(getLayer(lid),S.frame);
+  const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),frames=new Map();
+  for(const r of targets){
+    const o=findEditable(r.lid,r.id);
+    if(!frames.has(o)){
+      const m=matOf(o.t);
+      frames.set(o,{m,inv:minv(m),pivot:mapply(m,...getPivot(o))});
+    }
+    const {m,inv,pivot:[x,y]}=frames.get(o),n=o.contours[r.ci].nodes[r.ni];
+    const rotate=(a,b)=>{
+      const [u,v]=mapply(m,a,b);
+      return mapply(inv,x+c*(u-x)-s*(v-y),y+s*(u-x)+c*(v-y));
+    };
+    const [nx,ny]=rotate(n.x,n.y);
+    for(const side of ['i','o']){
+      const [hx,hy]=rotate(n.x+(n[side+'x']||0),n.y+(n[side+'y']||0));
+      n[side+'x']=hx-nx;n[side+'y']=hy-ny;
+    }
+    n.x=nx;n.y=ny;
+  }
+  for(const o of frames.keys()){C.constrainImageMask(o);shapeDetachChanged(o);}
+  commit();
+}
 function nudgeSelectedNodes(dx,dy){
   const multi=multiNodeActive(),one=multi?null:singleSel();
   const keys=multi?[]:kNodeKeys();
@@ -3419,7 +3474,7 @@ function showHelp() {
     ['F8', 'Convert selection to symbol (Fn+F8 on some laptops)'], ['F9', 'Script editor'],
     ['F5 / F6 / F7', 'Insert frame / keyframe / blank keyframe'], ['⇧F5 / ⇧F6', 'Remove selected frames / clear keyframe'], [', and .', 'Previous / next frame'],
     ['Q (Record armed)', 'Hold while dragging objects, nodes, curves or ellipse mouth handles to record keyframes'], ['Enter', 'Play or stop (finishes a pen path)'], ['Ctrl+Shift+G', 'Ungroup existing groups'], ['Ctrl+C X V D', 'Copy, cut, paste, duplicate'], ['Ctrl+Alt+V', 'Paste in the original position'],
-    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Move selected objects or nodes by 1 px (Shift = 10 px, Ctrl = 0.1 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
+    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Ctrl + Alt + Shift + Arrows','Move the pivot by 1 px without moving the selection.'], ['Alt + Arrows','Rotate objects or selected nodes by 22.5° (Shift = 45°, Ctrl = 11.25°). Right / Up clockwise, Left / Down counterclockwise.'], ['Arrows', 'Move selected objects or nodes by 1 px (Shift = 10 px, Ctrl = 0.1 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
@@ -4259,6 +4314,15 @@ window.addEventListener('keydown', (e) => {
   if (k.startsWith('Arrow')) {
     if (!S.sel.length || S.drag || S.draw || S.playing || e.metaKey || t.isContentEditable || tag === 'input' || document.getElementById('prev').classList.contains('on')) return;
     e.preventDefault();
+    if(e.altKey){
+      if(e.ctrlKey&&e.shiftKey){
+        nudgePivot(k==='ArrowRight'?1:k==='ArrowLeft'?-1:0,k==='ArrowDown'?1:k==='ArrowUp'?-1:0);
+        return;
+      }
+      const step=e.ctrlKey?11.25:e.shiftKey?45:22.5;
+      rotateByKey(k==='ArrowRight'||k==='ArrowUp'?step:-step);
+      return;
+    }
     const s = e.ctrlKey ? 0.1 : e.shiftKey ? 10 : 1;
     nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
     return;
