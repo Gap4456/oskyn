@@ -2769,6 +2769,11 @@ function enterSym(sym) {
   parentEntry.timelineLeft = parentTimelineLeft;
   parentEntry.timelineTop = parentTimelineTop;
   S.frame = 0; S.layerId = layers()[layers().length - 1].id; S.sel = []; S.nodeSel = null; S.pen = null; S.draw = null;
+  const contents=layers().filter(l=>l.visible).flatMap(l=>C.evalLayerObjs(l,0).map(o=>({l,o})));
+  if(contents.length===1&&contents[0].o.arrow&&!contents[0].l.locked){
+    const {l,o}=contents[0];
+    S.layerId=l.id;S.sel=[{lid:l.id,id:o.id}];setTool('select');
+  }
   buildLayerList(); fitView(); refreshAll(); updateCrumb();
   if (S.doc.frames === 1 && !enterSym.hinted) { enterSym.hinted = true; toast('This symbol has 1 frame. Press F5 (or + Frame) to add frames, then F6 for keyframes, to animate it.'); }
 }
@@ -4097,6 +4102,7 @@ function convertToSymbolRaw() {
   kf.objs = kf.objs.filter((o) => !objs.includes(o));
   kf.objs.splice(Math.min(top - objs.length + 1, kf.objs.length), 0, clip);
   S.sel = [{ lid: l.id, id: clip.id }];
+  if(S.tool==='arrow'&&objs.some(o=>o.arrow))setTool('select');
   commit(); buildLayerList(); renderLibrary(true);
   toast('Created ' + name + '. Double-click it to edit.');
 }

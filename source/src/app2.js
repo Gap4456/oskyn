@@ -553,16 +553,23 @@ window.addEventListener('blur',()=>{S.shiftHeld=false;invalidate();});
 
 /* ---------- hit testing & creation ---------- */
 function hitAt(x, y, tolPx, rigFirst) {
-  const tol = tolPx / S.view.z, ls = layers();
+  const tol = tolPx / S.view.z, ls = layers(),hollow=[];
   /* a bone arm is a guide laid over artwork, so it is picked last unless asked for first (Alt+click) */
   for (const pass of rigFirst ? [true, false] : [false, true]) {
     for (let i = ls.length - 1; i >= 0; i--) {
       const l = ls[i];
       if (!l.visible || l.locked) continue;
       const objs = C.evalLayerObjs(l, S.frame);
-      for (let j = objs.length - 1; j >= 0; j--) if (!editorObjectHidden(l.id,objs[j].id)&&!!objs[j].rig === pass && hitObj(objs[j], x, y, tol, hctx)) return { lid: l.id, id: objs[j].id, o: objs[j] };
+      for(let j=objs.length-1;j>=0;j--){
+        const o=objs[j];
+        if(!!o.rig!==pass||editorObjectHidden(l.id,o.id))continue;
+        if(hitObj(o,x,y,tol,hctx))return {lid:l.id,id:o.id,o};
+        if(S.tool==='select'&&(o.kind==='clip'||(S.edit.length&&o.arrow)))hollow.push({lid:l.id,id:o.id,o});
+      }
     }
   }
+  // Prefer visible artwork beneath an unfilled arrow.
+  for(const item of hollow)if(hitObj(item.o,x,y,tol,hctx,false,null,true))return item;
   return null;
 }
 function canDraw() {
@@ -860,7 +867,8 @@ function onDbl(e) {
   if (REC.armed) { protest('Leave Record mode before adding or removing nodes.'); return; }
   const p = stagePt(e);
   const arrow=arrowSelection();
-  if(arrow&&hitObj(arrow.o,p.w.x,p.w.y,6/S.view.z,hctx)){
+  if(arrow&&hitObj(arrow.o,p.w.x,p.w.y,6/S.view.z,hctx,false,null,!!S.edit.length)){
+    if(S.edit.length&&!e.altKey){e.preventDefault();arrowButton.click();return;}
     arrowSave(arrow,arrow.o.arrow,true);setTool('node');e.preventDefault();return;
   }
   if(starFinish(p)){e.preventDefault();return;}

@@ -3913,7 +3913,7 @@ function drawObjRaw(ctx, o, opt, noOp) {
   }
   ctx.restore();
 }
-function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
+function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix, arrowInterior=false) {
   if(o.deformFrame)return false;
   if(o._mirrorCuts?.length){const q=parentMatrix?mapply(minv(parentMatrix),x,y):[x,y];if(o._mirrorCuts.some(cut=>{const p=mapply(minv(cut.matrix),...q);return p[0]>=0&&p[0]<=cut.width&&Math.abs(p[1])<=cut.height/2;}))return false;}
 
@@ -3927,7 +3927,7 @@ function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
   if (o.kind === 'group' || o.kind === 'clip') {
     const childMatrix = o.kind === 'clip' && o.pv ? mmul(world,[1,0,0,1,-o.pv[0],-o.pv[1]]) : world;
     const kids = kidsOf(o);
-    for(let i=kids.length-1;i>=0;i--)if(hitObj(kids[i],x,y,tol,hctx,anyAlpha,childMatrix))return true;
+    for(let i=kids.length-1;i>=0;i--)if(hitObj(kids[i],x,y,tol,hctx,anyAlpha,childMatrix,arrowInterior))return true;
     return false;
   }
   if (o.kind === 'text' || o.kind === 'image') {
@@ -3940,7 +3940,7 @@ function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
   hctx.save();
   try {
     hctx.setTransform(1,0,0,1,0,0);
-    if(o.fill && (anyAlpha || nz(o.fa,1)>0.02) && hctx.isPointInPath(path,p[0],p[1],o.nz?'nonzero':'evenodd'))return true;
+    if(((arrowInterior&&o.arrow&&o.stroke)||o.fill && (anyAlpha || nz(o.fa,1)>0.02)) && hctx.isPointInPath(path,p[0],p[1],o.nz?'nonzero':'evenodd'))return true;
     const outline = new Path2D();
     outline.addPath(path,new DOMMatrix(world));
     hctx.lineWidth = (o.stroke ? (o.sw || 0) : 0) + 2*tol;
@@ -7505,16 +7505,23 @@ window.addEventListener('blur',()=>{S.shiftHeld=false;invalidate();});
 
 /* ---------- hit testing & creation ---------- */
 function hitAt(x, y, tolPx, rigFirst) {
-  const tol = tolPx / S.view.z, ls = layers();
+  const tol = tolPx / S.view.z, ls = layers(),hollow=[];
   /* a bone arm is a guide laid over artwork, so it is picked last unless asked for first (Alt+click) */
   for (const pass of rigFirst ? [true, false] : [false, true]) {
     for (let i = ls.length - 1; i >= 0; i--) {
       const l = ls[i];
       if (!l.visible || l.locked) continue;
       const objs = C.evalLayerObjs(l, S.frame);
-      for (let j = objs.length - 1; j >= 0; j--) if (!editorObjectHidden(l.id,objs[j].id)&&!!objs[j].rig === pass && hitObj(objs[j], x, y, tol, hctx)) return { lid: l.id, id: objs[j].id, o: objs[j] };
+      for(let j=objs.length-1;j>=0;j--){
+        const o=objs[j];
+        if(!!o.rig!==pass||editorObjectHidden(l.id,o.id))continue;
+        if(hitObj(o,x,y,tol,hctx))return {lid:l.id,id:o.id,o};
+        if(S.tool==='select'&&(o.kind==='clip'||(S.edit.length&&o.arrow)))hollow.push({lid:l.id,id:o.id,o});
+      }
     }
   }
+  // Prefer visible artwork beneath an unfilled arrow.
+  for(const item of hollow)if(hitObj(item.o,x,y,tol,hctx,false,null,true))return item;
   return null;
 }
 function canDraw() {
@@ -7812,7 +7819,8 @@ function onDbl(e) {
   if (REC.armed) { protest('Leave Record mode before adding or removing nodes.'); return; }
   const p = stagePt(e);
   const arrow=arrowSelection();
-  if(arrow&&hitObj(arrow.o,p.w.x,p.w.y,6/S.view.z,hctx)){
+  if(arrow&&hitObj(arrow.o,p.w.x,p.w.y,6/S.view.z,hctx,false,null,!!S.edit.length)){
+    if(S.edit.length&&!e.altKey){e.preventDefault();arrowButton.click();return;}
     arrowSave(arrow,arrow.o.arrow,true);setTool('node');e.preventDefault();return;
   }
   if(starFinish(p)){e.preventDefault();return;}
@@ -15741,6 +15749,11 @@ function enterSym(sym) {
   parentEntry.timelineLeft = parentTimelineLeft;
   parentEntry.timelineTop = parentTimelineTop;
   S.frame = 0; S.layerId = layers()[layers().length - 1].id; S.sel = []; S.nodeSel = null; S.pen = null; S.draw = null;
+  const contents=layers().filter(l=>l.visible).flatMap(l=>C.evalLayerObjs(l,0).map(o=>({l,o})));
+  if(contents.length===1&&contents[0].o.arrow&&!contents[0].l.locked){
+    const {l,o}=contents[0];
+    S.layerId=l.id;S.sel=[{lid:l.id,id:o.id}];setTool('select');
+  }
   buildLayerList(); fitView(); refreshAll(); updateCrumb();
   if (S.doc.frames === 1 && !enterSym.hinted) { enterSym.hinted = true; toast('This symbol has 1 frame. Press F5 (or + Frame) to add frames, then F6 for keyframes, to animate it.'); }
 }
@@ -17069,6 +17082,7 @@ function convertToSymbolRaw() {
   kf.objs = kf.objs.filter((o) => !objs.includes(o));
   kf.objs.splice(Math.min(top - objs.length + 1, kf.objs.length), 0, clip);
   S.sel = [{ lid: l.id, id: clip.id }];
+  if(S.tool==='arrow'&&objs.some(o=>o.arrow))setTool('select');
   commit(); buildLayerList(); renderLibrary(true);
   toast('Created ' + name + '. Double-click it to edit.');
 }

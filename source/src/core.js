@@ -2656,7 +2656,7 @@ function drawObjRaw(ctx, o, opt, noOp) {
   }
   ctx.restore();
 }
-function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
+function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix, arrowInterior=false) {
   if(o.deformFrame)return false;
   if(o._mirrorCuts?.length){const q=parentMatrix?mapply(minv(parentMatrix),x,y):[x,y];if(o._mirrorCuts.some(cut=>{const p=mapply(minv(cut.matrix),...q);return p[0]>=0&&p[0]<=cut.width&&Math.abs(p[1])<=cut.height/2;}))return false;}
 
@@ -2670,7 +2670,7 @@ function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
   if (o.kind === 'group' || o.kind === 'clip') {
     const childMatrix = o.kind === 'clip' && o.pv ? mmul(world,[1,0,0,1,-o.pv[0],-o.pv[1]]) : world;
     const kids = kidsOf(o);
-    for(let i=kids.length-1;i>=0;i--)if(hitObj(kids[i],x,y,tol,hctx,anyAlpha,childMatrix))return true;
+    for(let i=kids.length-1;i>=0;i--)if(hitObj(kids[i],x,y,tol,hctx,anyAlpha,childMatrix,arrowInterior))return true;
     return false;
   }
   if (o.kind === 'text' || o.kind === 'image') {
@@ -2683,7 +2683,7 @@ function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix) {
   hctx.save();
   try {
     hctx.setTransform(1,0,0,1,0,0);
-    if(o.fill && (anyAlpha || nz(o.fa,1)>0.02) && hctx.isPointInPath(path,p[0],p[1],o.nz?'nonzero':'evenodd'))return true;
+    if(((arrowInterior&&o.arrow&&o.stroke)||o.fill && (anyAlpha || nz(o.fa,1)>0.02)) && hctx.isPointInPath(path,p[0],p[1],o.nz?'nonzero':'evenodd'))return true;
     const outline = new Path2D();
     outline.addPath(path,new DOMMatrix(world));
     hctx.lineWidth = (o.stroke ? (o.sw || 0) : 0) + 2*tol;
