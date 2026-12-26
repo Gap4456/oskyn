@@ -2013,7 +2013,23 @@ function preparePasteCopies(copies,placement){
     }
   }
 }
+function nudgeSelectedNodes(dx,dy){
+  const multi=multiNodeActive(),one=multi?null:singleSel();
+  const keys=multi?[]:kNodeKeys();
+  const ref=multi?multiNodeRefs()[0]:keys.length&&one?{lid:one.lid,id:one.id,...kNodeFromKey(keys[0])}:null;
+  if(!ref)return false;
+  const o=findEval(ref.lid,ref.id),n=o?.contours?.[ref.ci]?.nodes[ref.ni];
+  if(!n||o.rig||o.skin||o.skel||getLayer(ref.lid)?.locked)return true;
+  const [x,y]=mapply(matOf(o.t),n.x,n.y);
+  const drag={type:'node',...ref,multiNode:multi,nudge:true,part:'anchor',groupKeys:keys,start:{x,y}};
+  S.drag=drag;
+  try{nodeDrag({x:x+dx,y:y+dy},{});}
+  finally{S.drag=null;}
+  if(drag.started)commit();
+  return true;
+}
 function nudge(dx, dy) {
+  if(S.tool==='node'&&nudgeSelectedNodes(dx,dy))return;
   if (!S.sel.length) return;
   beginEditOnce();
   const selected=editableSel().flatMap(({kf,ids})=>kf.objs.filter(o=>ids.includes(o.id)));
@@ -3395,7 +3411,7 @@ function showHelp() {
     ['F8', 'Convert selection to symbol (Fn+F8 on some laptops)'], ['F9', 'Script editor'],
     ['F5 / F6 / F7', 'Insert frame / keyframe / blank keyframe'], ['⇧F5 / ⇧F6', 'Remove selected frames / clear keyframe'], [', and .', 'Previous / next frame'],
     ['Q (Record armed)', 'Hold while dragging objects, nodes, curves or ellipse mouth handles to record keyframes'], ['Enter', 'Play or stop (finishes a pen path)'], ['Ctrl+Shift+G', 'Ungroup existing groups'], ['Ctrl+C X V D', 'Copy, cut, paste, duplicate'], ['Ctrl+Alt+V', 'Paste in the original position'],
-    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Nudge (⇧ = 10 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
+    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Move selected objects or nodes by 1 px (Shift = 10 px, Ctrl = 0.1 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
@@ -4231,6 +4247,13 @@ window.addEventListener('keydown', (e) => {
     if (!S.space) { S.space = true; stage.style.cursor = 'grab'; }
     return;
   }
+  if (k.startsWith('Arrow')) {
+    if (!S.sel.length || S.drag || S.draw || S.playing || e.metaKey || t.isContentEditable || tag === 'input' || document.getElementById('prev').classList.contains('on')) return;
+    e.preventDefault();
+    const s = e.ctrlKey ? 0.1 : e.shiftKey ? 10 : 1;
+    nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
+    return;
+  }
   if (mod) {
     const lk = k.toLowerCase();
     if (lk === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -4278,13 +4301,6 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if(S.tool==='mirror'&&MIR.id){mirrorDelete();return;} if (S.tool === 'node' && kNodeKeys().length && deleteNode()) return; if (S.tool === 'gradient') { kroganGradDelete(); return; } deleteSel(); return; }
   if (k === ',' || k === '<') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? 0 : S.frame - 1); return; }
   if (k === '.' || k === '>') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? S.doc.frames - 1 : S.frame + 1); return; }
-  if (k.startsWith('Arrow')) {
-    if (!S.sel.length) return;
-    e.preventDefault();
-    const s = e.shiftKey ? 10 : 1;
-    nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
-    return;
-  }
   if (k === '+' || k === '=') { zoomAt(stageW / 2, stageH / 2, Math.sqrt(1.25)); return; }
   if (k === '-' || k === '_') { zoomAt(stageW / 2, stageH / 2, 1/Math.sqrt(1.25)); return; }
   if (k === '!') { fitView(); return; }

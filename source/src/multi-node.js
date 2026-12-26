@@ -108,7 +108,7 @@ nodeDrag=function(w,e){
   }
   let dx=w.x-d.start.x,dy=w.y-d.start.y;
   if(e.ctrlKey&&e.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;}
-  if(d.primary&&GRID.visible&&GRID.snap){const q=gridPoint({x:d.primary.x+dx,y:d.primary.y+dy});if(!(e.ctrlKey&&e.shiftKey)||dx!==0)dx=q.x-d.primary.x;if(!(e.ctrlKey&&e.shiftKey)||dy!==0)dy=q.y-d.primary.y;}
+  if(!d.nudge&&d.primary&&GRID.visible&&GRID.snap){const q=gridPoint({x:d.primary.x+dx,y:d.primary.y+dy});if(!(e.ctrlKey&&e.shiftKey)||dx!==0)dx=q.x-d.primary.x;if(!(e.ctrlKey&&e.shiftKey)||dy!==0)dy=q.y-d.primary.y;}
   for(const item of d.items){const q=mapply(item.inv,item.x+dx,item.y+dy);item.n.x=q[0];item.n.y=q[1];}invalidate();
 };
 function multiNodeBatch(fn,clear=false){
@@ -150,8 +150,5 @@ window.addEventListener('keydown',e=>{
   if(!multiNodeActive()||e.target.closest?.('input,textarea,[contenteditable="true"]')||$('#modalBg').classList.contains('on')||$('#prev').classList.contains('on'))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){
     e.preventDefault();e.stopImmediatePropagation();S.multiNodeRefs=[];for(const one of multiNodeObjects())one.o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>S.multiNodeRefs.push({lid:one.lid,id:one.id,ci,ni})));refreshProps();invalidate();
-  }else if(!e.ctrlKey&&!e.metaKey&&e.key.startsWith('Arrow')&&multiNodeRefs().length){
-    e.preventDefault();e.stopImmediatePropagation();const r=multiNodeRefs()[0],o=findEval(r.lid,r.id),n=o.contours[r.ci].nodes[r.ni],p=mapply(matOf(o.t),n.x,n.y),step=e.shiftKey?10:1;
-    S.drag={type:'node',multiNode:true,nudge:true,part:'anchor',...r,start:{x:p[0],y:p[1]},started:false};nodeDrag({x:p[0]+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),y:p[1]+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0)},{ctrlKey:false,shiftKey:false});S.drag=null;commit();
   }
 },true);

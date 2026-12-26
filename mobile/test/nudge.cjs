@@ -1,0 +1,48 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ try{
+ for(const mobile of [false,true]){
+ const p=await browser.newPage({viewport:mobile?{width:375,height:545}:{width:1280,height:850},hasTouch:mobile,isMobile:mobile});
+ const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.setDefaultTimeout(8000);
+ const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
+ await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
+ await p.setContent(html.slice(0,i)+'\nwindow.M={GRID,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
+ await p.locator('#mFoot .primary').click();
+ await p.evaluate(()=>{
+   const {C,S,GRID}=M;
+   const doc=C.mkDoc(),l=doc.layers[0];
+   l.kfs[0].objs=[100,300].map(x=>C.mkPath([C.rectContour(60,40)],{}, {x,y:100,r:90,sx:2,sy:.5}));
+   M.loadDoc(doc);M.setTool('node');
+   const [a,b]=S.doc.layers[0].kfs[0].objs;
+   S.sel=[{lid:l.id,id:a.id}];S.nodeSel={ci:0,ni:0};S.kNodeSelection=['0:0','0:1'];
+   S.view.z=.25;GRID.visible=true;GRID.snap=true;document.activeElement.blur();
+ });
+ const points=()=>p.evaluate(()=>M.S.doc.layers[0].kfs[0].objs.flatMap(o=>o.contours[0].nodes.map(n=>M.C.mapply(M.C.matOf(o.t),n.x,n.y))));
+ async function move(key,indices,dx,dy){
+   const before=await points();await p.keyboard.press(key);const after=await points();
+   before.forEach(([x,y],i)=>{
+     const [a,b]=after[i],on=indices.includes(i);
+     assert(Math.hypot(a-x-(on?dx:0),b-y-(on?dy:0))<1e-6,key+' '+i+' '+[a-x,b-y]);
+   });
+ }
+ await move('ArrowRight',[0,1],1,0);
+ await move('Shift+ArrowUp',[0,1],0,-10);
+ await move('Control+ArrowLeft',[0,1],-.1,0);
+ await p.evaluate(()=>{M.S.kNodeSelection=['0:0']});
+ await move('Control+ArrowDown',[0],0,.1);
+ await p.evaluate(()=>{
+   const {S}=M,l=S.doc.layers[0];
+   S.sel=l.kfs[0].objs.map(o=>({lid:l.id,id:o.id}));
+   S.multiNodeRefs=S.sel.map(r=>({...r,ci:0,ni:1}));
+ });
+ await move('Control+ArrowRight',[1,5],.1,0);
+ await move('Shift+ArrowDown',[1,5],0,10);
+ await p.evaluate(()=>{M.setTool('select');M.S.sel=M.S.sel.slice(0,1)});
+ await move('ArrowLeft',[0,1,2,3],-1,0);
+ await move('Shift+ArrowRight',[0,1,2,3],10,0);
+ await move('Control+ArrowUp',[0,1,2,3],0,-.1);
+ assert.deepEqual(errors,[]);await p.close();console.log('PASS nudge',mobile);
+ }
+ }finally{await browser.close();}
+})();

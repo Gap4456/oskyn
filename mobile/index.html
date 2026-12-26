@@ -8972,7 +8972,7 @@ function kNodeMarqueeUp(d) {
 function nodeDrag(w, e) {
   const d = S.drag;
   if (!d.started) {
-    if (Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < 2) return;
+    if (!d.nudge && Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < 2) return;
     pushUndo(); recordDragEditable(getLayer(d.lid), S.frame);
     const o = findEditable(d.lid, d.id);
     if (!o) { S.drag = null; return; }
@@ -9013,7 +9013,7 @@ function nodeDrag(w, e) {
       w=Math.abs(w.x-anchor[0])>=Math.abs(w.y-anchor[1])?{x:w.x,y:anchor[1]}:{x:anchor[0],y:w.y};
     }
   }
-  if (!constrained && d.part === 'anchor' && GRID.visible && GRID.snap) {
+  if (!d.nudge && !constrained && d.part === 'anchor' && GRID.visible && GRID.snap) {
     const m = matOf(d.o.t), origin = mapply(m, d.n0.x, d.n0.y);
     const target = gridPoint({ x: origin[0] + w.x - d.start.x, y: origin[1] + w.y - d.start.y });
     w = { x: d.start.x + target.x - origin[0], y: d.start.y + target.y - origin[1] };
@@ -10976,7 +10976,7 @@ nodeDrag=function(w,e){
   }
   let dx=w.x-d.start.x,dy=w.y-d.start.y;
   if(e.ctrlKey&&e.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;}
-  if(d.primary&&GRID.visible&&GRID.snap){const q=gridPoint({x:d.primary.x+dx,y:d.primary.y+dy});if(!(e.ctrlKey&&e.shiftKey)||dx!==0)dx=q.x-d.primary.x;if(!(e.ctrlKey&&e.shiftKey)||dy!==0)dy=q.y-d.primary.y;}
+  if(!d.nudge&&d.primary&&GRID.visible&&GRID.snap){const q=gridPoint({x:d.primary.x+dx,y:d.primary.y+dy});if(!(e.ctrlKey&&e.shiftKey)||dx!==0)dx=q.x-d.primary.x;if(!(e.ctrlKey&&e.shiftKey)||dy!==0)dy=q.y-d.primary.y;}
   for(const item of d.items){const q=mapply(item.inv,item.x+dx,item.y+dy);item.n.x=q[0];item.n.y=q[1];}invalidate();
 };
 function multiNodeBatch(fn,clear=false){
@@ -11018,9 +11018,6 @@ window.addEventListener('keydown',e=>{
   if(!multiNodeActive()||e.target.closest?.('input,textarea,[contenteditable="true"]')||$('#modalBg').classList.contains('on')||$('#prev').classList.contains('on'))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){
     e.preventDefault();e.stopImmediatePropagation();S.multiNodeRefs=[];for(const one of multiNodeObjects())one.o.contours.forEach((c,ci)=>c.nodes.forEach((n,ni)=>S.multiNodeRefs.push({lid:one.lid,id:one.id,ci,ni})));refreshProps();invalidate();
-  }else if(!e.ctrlKey&&!e.metaKey&&e.key.startsWith('Arrow')&&multiNodeRefs().length){
-    e.preventDefault();e.stopImmediatePropagation();const r=multiNodeRefs()[0],o=findEval(r.lid,r.id),n=o.contours[r.ci].nodes[r.ni],p=mapply(matOf(o.t),n.x,n.y),step=e.shiftKey?10:1;
-    S.drag={type:'node',multiNode:true,nudge:true,part:'anchor',...r,start:{x:p[0],y:p[1]},started:false};nodeDrag({x:p[0]+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),y:p[1]+(e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0)},{ctrlKey:false,shiftKey:false});S.drag=null;commit();
   }
 },true);
 /* A multi-anchor pass shares one clock, one undo and one Take per source layer.
@@ -14943,7 +14940,23 @@ function preparePasteCopies(copies,placement){
     }
   }
 }
+function nudgeSelectedNodes(dx,dy){
+  const multi=multiNodeActive(),one=multi?null:singleSel();
+  const keys=multi?[]:kNodeKeys();
+  const ref=multi?multiNodeRefs()[0]:keys.length&&one?{lid:one.lid,id:one.id,...kNodeFromKey(keys[0])}:null;
+  if(!ref)return false;
+  const o=findEval(ref.lid,ref.id),n=o?.contours?.[ref.ci]?.nodes[ref.ni];
+  if(!n||o.rig||o.skin||o.skel||getLayer(ref.lid)?.locked)return true;
+  const [x,y]=mapply(matOf(o.t),n.x,n.y);
+  const drag={type:'node',...ref,multiNode:multi,nudge:true,part:'anchor',groupKeys:keys,start:{x,y}};
+  S.drag=drag;
+  try{nodeDrag({x:x+dx,y:y+dy},{});}
+  finally{S.drag=null;}
+  if(drag.started)commit();
+  return true;
+}
 function nudge(dx, dy) {
+  if(S.tool==='node'&&nudgeSelectedNodes(dx,dy))return;
   if (!S.sel.length) return;
   beginEditOnce();
   const selected=editableSel().flatMap(({kf,ids})=>kf.objs.filter(o=>ids.includes(o.id)));
@@ -16325,7 +16338,7 @@ function showHelp() {
     ['F8', 'Convert selection to symbol (Fn+F8 on some laptops)'], ['F9', 'Script editor'],
     ['F5 / F6 / F7', 'Insert frame / keyframe / blank keyframe'], ['⇧F5 / ⇧F6', 'Remove selected frames / clear keyframe'], [', and .', 'Previous / next frame'],
     ['Q (Record armed)', 'Hold while dragging objects, nodes, curves or ellipse mouth handles to record keyframes'], ['Enter', 'Play or stop (finishes a pen path)'], ['Ctrl+Shift+G', 'Ungroup existing groups'], ['Ctrl+C X V D', 'Copy, cut, paste, duplicate'], ['Ctrl+Alt+V', 'Paste in the original position'],
-    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Nudge (⇧ = 10 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
+    ['Ctrl+drag (V / A)', 'Select fully enclosed objects; Ctrl starts the box over artwork; Shift adds'], ['Ctrl+Z / ⇧Z', 'Undo / redo'], ['Ctrl+S', 'Save project'], ['Arrows', 'Move selected objects or nodes by 1 px (Shift = 10 px, Ctrl = 0.1 px)'], ['Space-drag', 'Pan the stage'], ['Ctrl+wheel / Shift+wheel', 'Zoom / horizontal pan'], ['Shift / Ctrl or Alt', 'Constrain / from centre while drawing']];
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
@@ -17161,6 +17174,13 @@ window.addEventListener('keydown', (e) => {
     if (!S.space) { S.space = true; stage.style.cursor = 'grab'; }
     return;
   }
+  if (k.startsWith('Arrow')) {
+    if (!S.sel.length || S.drag || S.draw || S.playing || e.metaKey || t.isContentEditable || tag === 'input' || document.getElementById('prev').classList.contains('on')) return;
+    e.preventDefault();
+    const s = e.ctrlKey ? 0.1 : e.shiftKey ? 10 : 1;
+    nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
+    return;
+  }
   if (mod) {
     const lk = k.toLowerCase();
     if (lk === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -17208,13 +17228,6 @@ window.addEventListener('keydown', (e) => {
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if(S.tool==='mirror'&&MIR.id){mirrorDelete();return;} if (S.tool === 'node' && kNodeKeys().length && deleteNode()) return; if (S.tool === 'gradient') { kroganGradDelete(); return; } deleteSel(); return; }
   if (k === ',' || k === '<') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? 0 : S.frame - 1); return; }
   if (k === '.' || k === '>') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? S.doc.frames - 1 : S.frame + 1); return; }
-  if (k.startsWith('Arrow')) {
-    if (!S.sel.length) return;
-    e.preventDefault();
-    const s = e.shiftKey ? 10 : 1;
-    nudge(k === 'ArrowLeft' ? -s : k === 'ArrowRight' ? s : 0, k === 'ArrowUp' ? -s : k === 'ArrowDown' ? s : 0);
-    return;
-  }
   if (k === '+' || k === '=') { zoomAt(stageW / 2, stageH / 2, Math.sqrt(1.25)); return; }
   if (k === '-' || k === '_') { zoomAt(stageW / 2, stageH / 2, 1/Math.sqrt(1.25)); return; }
   if (k === '!') { fitView(); return; }

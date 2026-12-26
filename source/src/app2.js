@@ -2038,7 +2038,7 @@ function kNodeMarqueeUp(d) {
 function nodeDrag(w, e) {
   const d = S.drag;
   if (!d.started) {
-    if (Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < 2) return;
+    if (!d.nudge && Math.hypot(w.x - d.start.x, w.y - d.start.y) * S.view.z < 2) return;
     pushUndo(); recordDragEditable(getLayer(d.lid), S.frame);
     const o = findEditable(d.lid, d.id);
     if (!o) { S.drag = null; return; }
@@ -2079,7 +2079,7 @@ function nodeDrag(w, e) {
       w=Math.abs(w.x-anchor[0])>=Math.abs(w.y-anchor[1])?{x:w.x,y:anchor[1]}:{x:anchor[0],y:w.y};
     }
   }
-  if (!constrained && d.part === 'anchor' && GRID.visible && GRID.snap) {
+  if (!d.nudge && !constrained && d.part === 'anchor' && GRID.visible && GRID.snap) {
     const m = matOf(d.o.t), origin = mapply(m, d.n0.x, d.n0.y);
     const target = gridPoint({ x: origin[0] + w.x - d.start.x, y: origin[1] + w.y - d.start.y });
     w = { x: d.start.x + target.x - origin[0], y: d.start.y + target.y - origin[1] };
