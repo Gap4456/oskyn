@@ -7604,9 +7604,10 @@ stage.addEventListener('contextmenu', (e) => {
   if(SK.add||SK.binding||SK.placeReady||SK.rigidPick){SK.rigidPick=null;SK.add=false;SK.binding=false;SK.bindTarget=null;SK.placeReady=false;skeletonPanel();invalidate();}
 });
 // Keep modified wheel gestures inside the editor. Stage zoom still receives them.
-window.addEventListener('wheel', e => {
+function preventPageWheelZoom(e) {
   if ((e.ctrlKey || e.metaKey) && e.cancelable) e.preventDefault();
-}, {capture:true, passive:false});
+}
+window.addEventListener('wheel', preventPageWheelZoom, {capture:true, passive:false});
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   const p=stagePt(e),unit=e.deltaMode===1?16:e.deltaMode===2?stageH:1,dx=e.deltaX*unit,dy=e.deltaY*unit;
@@ -15891,7 +15892,10 @@ function buildPlayer(opts) {
   }
   const data = JSON.stringify(d, sound ? undefined : noSounds).replace(/</g, '\\u003c');
   const title = String(d.name || 'Animation').replace(/[&<>"]/g, '');
+  // Wheel events in the sandbox do not bubble to the editor window.
+  const wheelGuard = opts.preview ? `window.addEventListener('wheel', ${preventPageWheelZoom.toString()}, {capture:true, passive:false});` : '';
   const boot = `(function(){
+${wheelGuard}
 var doc=window.FC_DOC||JSON.parse(document.getElementById('fcDoc').textContent);
 var cv=document.getElementById('cv'),btn=document.getElementById('pp'),bar=document.getElementById('bar'),ctl=document.getElementById('ctl'),err=document.getElementById('err');
 var DEBUG=${opts.debug ? 'true' : 'false'},RESP='${resp}',FILL=${fill},CONTROLS=${controls};

@@ -2911,7 +2911,10 @@ function buildPlayer(opts) {
   }
   const data = JSON.stringify(d, sound ? undefined : noSounds).replace(/</g, '\\u003c');
   const title = String(d.name || 'Animation').replace(/[&<>"]/g, '');
+  // Wheel events in the sandbox do not bubble to the editor window.
+  const wheelGuard = opts.preview ? `window.addEventListener('wheel', ${preventPageWheelZoom.toString()}, {capture:true, passive:false});` : '';
   const boot = `(function(){
+${wheelGuard}
 var doc=window.FC_DOC||JSON.parse(document.getElementById('fcDoc').textContent);
 var cv=document.getElementById('cv'),btn=document.getElementById('pp'),bar=document.getElementById('bar'),ctl=document.getElementById('ctl'),err=document.getElementById('err');
 var DEBUG=${opts.debug ? 'true' : 'false'},RESP='${resp}',FILL=${fill},CONTROLS=${controls};

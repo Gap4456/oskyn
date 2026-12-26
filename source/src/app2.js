@@ -652,9 +652,10 @@ stage.addEventListener('contextmenu', (e) => {
   if(SK.add||SK.binding||SK.placeReady||SK.rigidPick){SK.rigidPick=null;SK.add=false;SK.binding=false;SK.bindTarget=null;SK.placeReady=false;skeletonPanel();invalidate();}
 });
 // Keep modified wheel gestures inside the editor. Stage zoom still receives them.
-window.addEventListener('wheel', e => {
+function preventPageWheelZoom(e) {
   if ((e.ctrlKey || e.metaKey) && e.cancelable) e.preventDefault();
-}, {capture:true, passive:false});
+}
+window.addEventListener('wheel', preventPageWheelZoom, {capture:true, passive:false});
 stage.addEventListener('wheel', (e) => {
   e.preventDefault();
   const p=stagePt(e),unit=e.deltaMode===1?16:e.deltaMode===2?stageH:1,dx=e.deltaX*unit,dy=e.deltaY*unit;
