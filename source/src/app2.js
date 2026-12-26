@@ -55,33 +55,32 @@ function spiralBend(a,value){
   return sign*clamp(sign*value,.000001,Math.max(Math.abs(a.bend),a.length*1.3));
 }
 function closeArrowPanel(){
-  arrowPanel?.box.remove();arrowPanel=null;stage.style.cursor=TOOLS.find(t=>t.id===S.tool)?.cur||'default';invalidate();
+  arrowPanel?.observer.disconnect();arrowPanel?.box.remove();arrowPanel=null;stage.style.cursor=TOOLS.find(t=>t.id===S.tool)?.cur||'default';invalidate();
 }
 function openArrowPanel(one){
   const box=document.createElement('section'),enabled=new Set();
   box.id='arrowEditor';
   box.setAttribute('aria-label','Arrow controls');
   box.innerHTML=`<style>
-    #tl{visibility:hidden}
-    #toast{top:52px;bottom:auto}
-    #app{--timeline-height:min(164px,45vh)!important}
-    @media(max-width:760px){#app{--timeline-height:min(262px,45vh)!important}}
-    #arrowEditor{position:fixed;bottom:0;left:0;right:0;z-index:46;background:var(--panel);color:var(--fg);padding:8px;max-height:45vh;overflow:auto;border-top:1px solid var(--line)}
-    #arrowEditor .opts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:1750px;margin:auto}
-    #arrowEditor button{min-height:44px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;font-size:14px}
-    #arrowEditor button[aria-pressed=true],#arrowEditor .done{background:var(--accent);color:var(--accentFg,white)}
+    #arrowEditor{position:absolute;left:50%;transform:translateX(-50%);width:min(1040px,calc(100% - 12px));box-sizing:border-box;z-index:25;background:var(--panel);color:var(--fg);padding:5px 58px 4px 5px;border:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -2px 8px #0002}
+    #arrowEditor .opts{display:grid;grid-template-columns:repeat(14,minmax(58px,1fr));gap:3px;overflow-x:auto;scrollbar-width:thin}
+    #arrowEditor button{height:44px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px 8px 2px 2px;font-size:12px;font-weight:600;line-height:1.1;padding:1px;white-space:normal}
+    #arrowEditor button[aria-pressed=true]{background:var(--accent);color:var(--accentFg,white)}
     #arrowEditor button:disabled{opacity:.36;cursor:not-allowed}
-    #arrowEditor button:not(:disabled):hover{outline:2px solid var(--accent)}
-    #arrowEditor header{display:flex;align-items:center;gap:6px;margin:0 auto 6px;max-width:1750px}
-    #arrowEditor header button{min-width:76px}
-    #arrowEditor output{flex:1;padding-left:8px}
-    @media(max-width:760px){#arrowEditor .opts{grid-template-columns:repeat(4,1fr)}}
-  </style><header><output></output><button>Undo</button><button>Redo</button><button class="done">Done</button></header><div class="opts"></div>`;
-  const opts=box.querySelector('.opts'),status=box.querySelector('output');
+    #arrowEditor button:not(:disabled):hover{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+    #arrowEditor header{position:absolute;top:5px;right:5px;display:grid;grid-template-columns:24px 24px;gap:2px}
+    #arrowEditor header button{height:21px;border-radius:4px;font-size:15px;line-height:1}
+    #arrowEditor header button:not(.done){grid-row:2}
+    #arrowEditor .done{grid-column:2;grid-row:1}
+  </style><header><button aria-label="Undo" title="Undo">↶</button><button aria-label="Redo" title="Redo">↷</button><button class="done" aria-label="Done" title="Done">×</button></header><div class="opts"></div>`;
+  const opts=box.querySelector('.opts');
+  opts.onwheel=e=>{
+    if(opts.scrollWidth<=opts.clientWidth)return;
+    e.preventDefault();e.stopPropagation();opts.scrollLeft+=e.deltaX||e.deltaY;
+  };
   const [un,re,done]=box.querySelectorAll('header button');
   un.onclick=undo;re.onclick=redo;done.onclick=closeArrowPanel;
-  const hint='Arrow · Select controls, then drag their handles on stage';
-  const names={Straight:'Straight',Curved:'Curved',Spiral:'Spiral',double:'Double head',tail:'Attach tail',tip:'Attach tip',...arrowLabels};
+  const names={Straight:'Straight',Curved:'Curved',Spiral:'Spiral',...arrowLabels,double:'Double head',tail:'Attach tail',tip:'Attach tip'};
   for(const [k,name] of Object.entries(names)){
     const b=document.createElement('button');b.dataset.k=k;b.textContent=name;
     if(k==='turns')b.title='Spiral only · Number of turns (0.5–4)';
@@ -116,12 +115,13 @@ function openArrowPanel(one){
         if(b.textContent!==text)b.textContent=text;
       }else b.setAttribute('aria-pressed',String(!b.disabled&&(enabled.has(k)||k===a.mode||k==='double'&&!!a.double)));
     }
-    const k=S.drag?.h?.k||arrowPanel.hover;
-    const label=arrowLabels[k]&&!arrowDisabled(a,k)?arrowLabels[k]+' · '+Number(a[k].toFixed(2)):hint;
-    if(status.textContent!==label)status.textContent=label;
   }
-  arrowPanel={box,enabled,sync,id:one.id,lid:one.lid};
-  document.body.append(box);sync(one.o.arrow);invalidate();
+  const wrap=$('#stagewrap'),timeline=$('#tl');
+  const observer=new ResizeObserver(()=>{
+    box.style.bottom=Math.max(0,wrap.getBoundingClientRect().bottom-timeline.getBoundingClientRect().top)+'px';
+  });
+  arrowPanel={box,enabled,sync,id:one.id,lid:one.lid,observer};
+  wrap.append(box);observer.observe(wrap);observer.observe(timeline);sync(one.o.arrow);invalidate();
 }
 // Use the actual head and shaft edges, including curved and double-headed paths.
 function stageArrowHandles(one){

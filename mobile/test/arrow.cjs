@@ -32,6 +32,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert(await btn('Turns').isEnabled());
  if(!mobile){
    const stage=await p.locator('#stage').boundingBox();
+   const tl=await p.locator("#tl").boundingBox(),panel=await box.boundingBox();
+   assert(await p.locator("#tl").isVisible());
+   assert(Math.abs(panel.y+panel.height-tl.y)<2);
+   assert(panel.height<70);
    const knobs=()=>p.evaluate(()=>M.arrowControls(M.singleSel()));
    for(const k of ['length','shaft','width','head','inset','taper','bend','turns']){
      const b=box.locator('[data-k='+k+']');
