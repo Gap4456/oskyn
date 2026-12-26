@@ -65,7 +65,7 @@ function openArrowPanel(one){
   box.id='arrowEditor';
   box.setAttribute('aria-label','Arrow controls');
   box.innerHTML=`<style>
-    #arrowEditor{position:absolute;left:50%;transform:translateX(-50%);width:min(1040px,calc(100% - 12px));box-sizing:border-box;z-index:25;background:var(--panel);color:var(--fg);padding:5px 58px 4px 5px;border:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -2px 8px #0002}
+    #arrowEditor{position:absolute;left:50%;transform:translateX(-50%);width:min(1040px,calc(100% - 12px));box-sizing:border-box;z-index:25;background:var(--panel);color:var(--fg);padding:5px 34px 4px 5px;border:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -2px 8px #0002}
     #arrowEditor .opts{display:grid;grid-template-columns:repeat(14,minmax(58px,1fr));gap:3px;overflow-x:auto;scrollbar-width:thin}
     #arrowEditor button{height:44px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px 8px 2px 2px;font-size:12px;font-weight:600;line-height:1.1;padding:1px;white-space:normal}
     #arrowEditor button[aria-pressed=true]{background:var(--accent);color:var(--accentFg,white)}
@@ -77,18 +77,14 @@ function openArrowPanel(one){
       50%{background-color:color-mix(in srgb,var(--accent),white 23%)}
     }
     @media(prefers-reduced-motion:reduce){#arrowEditor button.handle-lit{animation:none}}
-    #arrowEditor header{position:absolute;top:5px;right:5px;display:grid;grid-template-columns:24px 24px;gap:2px}
-    #arrowEditor header button{height:21px;border-radius:4px;font-size:15px;line-height:1}
-    #arrowEditor header button:not(.done){grid-row:2}
-    #arrowEditor .done{grid-column:2;grid-row:1}
-  </style><header><button aria-label="Undo" title="Undo">↶</button><button aria-label="Redo" title="Redo">↷</button><button class="done" aria-label="Done" title="Done">×</button></header><div class="opts"></div>`;
+    #arrowEditor .done{position:absolute;top:5px;right:5px;width:24px;height:22px;border-radius:4px;font-size:15px;line-height:1}
+  </style><button class="done" aria-label="Done" title="Done">×</button><div class="opts"></div>`;
   const opts=box.querySelector('.opts');
   opts.onwheel=e=>{
     if(opts.scrollWidth<=opts.clientWidth)return;
     e.preventDefault();e.stopPropagation();opts.scrollLeft+=e.deltaX||e.deltaY;
   };
-  const [un,re,done]=box.querySelectorAll('header button');
-  un.onclick=undo;re.onclick=redo;done.onclick=closeArrowPanel;
+  box.querySelector('.done').onclick=closeArrowPanel;
   const names={Straight:'Straight',Curved:'Curved',Spiral:'Spiral',...arrowLabels,double:'Double head',tail:'Attach tail',tip:'Attach tip'};
   for(const [k,name] of Object.entries(names)){
     const b=document.createElement('button');b.dataset.k=k;b.textContent=name;
@@ -115,7 +111,6 @@ function openArrowPanel(one){
     opts.append(b);
   }
   function sync(a){
-    un.disabled=!H.stack.length;re.disabled=!H.redo.length;
     for(const b of opts.children){
       const k=b.dataset.k;
       b.disabled=arrowDisabled(a,k);

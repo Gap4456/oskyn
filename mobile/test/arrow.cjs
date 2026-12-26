@@ -25,6 +25,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert((await read()).length>0);
  const box=p.locator('#arrowEditor'),btn=name=>box.getByRole('button',{name,exact:true});
  await p.locator('#arrowEdit')[mobile?'tap':'click']();
+ for(const name of ['Undo','Redo'])assert.equal(await btn(name).count(),mobile?1:0);
  assert(await btn('Turns').isDisabled());
  assert(await btn('Turns').evaluate(b=>Number(getComputedStyle(b).opacity)<.6));
  assert.equal(await box.locator('canvas').count(),mobile?1:0);
@@ -56,8 +57,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await p.mouse.move(stage.x+5,stage.y+5);
    await box.locator('.handle-lit').waitFor({state:'detached'});
    assert.equal((await knobs()).length,8);
-   await btn('Undo').click();assert.equal((await read()).turns,1.25);
-   await btn('Redo').click();assert(Math.abs((await read()).turns-1.75)<.001);
+   await p.locator('#pUndo').click();assert.equal((await read()).turns,1.25);
+   await p.locator('#pRedo').click();assert(Math.abs((await read()).turns-1.75)<.001);
    await btn('Length').click();assert.equal((await knobs()).length,7);
  }else{
    await btn('Turns').tap();await swipe(100,250,50,0);
