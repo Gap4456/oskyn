@@ -1055,7 +1055,7 @@ function drawOverlay(ctx) {
     if(S.onion.on&&S.onion.gradients)drawGradientReferences(ctx,one);
     drawGradHandles(ctx, one.o);
   }
-  else if (one && S.tool === 'select' && !selectionControlsHidden() && !one.o.skel && !one.o.mirror) {
+  else if (one && !arrowPanel && S.tool === 'select' && !selectionControlsHidden() && !one.o.skel && !one.o.mirror) {
     const hs = getHandles(one.o);
     for (const [rotation, edge] of [['rot','n'],['rotSouth','s']]) {
       const rot = hs.find(h => h.id === rotation), nh = hs.find(h => h.id === edge);

@@ -44,7 +44,116 @@ function arrowSave(one,a,bake=false){
   if(bake)delete o.arrow;else o.arrow=clone(a);
   commit();invalidate();
 }
+const arrowLabels={length:'Length',shaft:'Shaft width',width:'Head width',head:'Head length',inset:'Head inset',taper:'Taper',bend:'Bend',turns:'Turns'};
+let arrowPanel=null;
+function arrowDisabled(a,k){
+  return k==='turns'&&a.mode!=='Spiral'||k==='bend'&&a.mode==='Straight'||k==='length'&&!!(a.tip||a.tail);
+}
+// Spiral bend controls radial spacing. Preserve the winding stored in its sign.
+function spiralBend(a,value){
+  const sign=Math.sign(a.bend||1);
+  return sign*clamp(sign*value,.000001,Math.max(Math.abs(a.bend),a.length*1.3));
+}
+function closeArrowPanel(){
+  arrowPanel?.box.remove();arrowPanel=null;stage.style.cursor=TOOLS.find(t=>t.id===S.tool)?.cur||'default';invalidate();
+}
+function openArrowPanel(one){
+  const box=document.createElement('section'),enabled=new Set();
+  box.id='arrowEditor';
+  box.setAttribute('aria-label','Arrow controls');
+  box.innerHTML=`<style>
+    #tl{visibility:hidden}
+    #toast{top:52px;bottom:auto}
+    #app{--timeline-height:min(164px,45vh)!important}
+    @media(max-width:760px){#app{--timeline-height:min(262px,45vh)!important}}
+    #arrowEditor{position:fixed;bottom:0;left:0;right:0;z-index:46;background:var(--panel);color:var(--fg);padding:8px;max-height:45vh;overflow:auto;border-top:1px solid var(--line)}
+    #arrowEditor .opts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:1750px;margin:auto}
+    #arrowEditor button{min-height:44px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;font-size:14px}
+    #arrowEditor button[aria-pressed=true],#arrowEditor .done{background:var(--accent);color:var(--accentFg,white)}
+    #arrowEditor button:disabled{opacity:.36;cursor:not-allowed}
+    #arrowEditor button:not(:disabled):hover{outline:2px solid var(--accent)}
+    #arrowEditor header{display:flex;align-items:center;gap:6px;margin:0 auto 6px;max-width:1750px}
+    #arrowEditor header button{min-width:76px}
+    #arrowEditor output{flex:1;padding-left:8px}
+    @media(max-width:760px){#arrowEditor .opts{grid-template-columns:repeat(4,1fr)}}
+  </style><header><output></output><button>Undo</button><button>Redo</button><button class="done">Done</button></header><div class="opts"></div>`;
+  const opts=box.querySelector('.opts'),status=box.querySelector('output');
+  const [un,re,done]=box.querySelectorAll('header button');
+  un.onclick=undo;re.onclick=redo;done.onclick=closeArrowPanel;
+  const hint='Arrow · Select controls, then drag their handles on stage';
+  const names={Straight:'Straight',Curved:'Curved',Spiral:'Spiral',double:'Double head',tail:'Attach tail',tip:'Attach tip',...arrowLabels};
+  for(const [k,name] of Object.entries(names)){
+    const b=document.createElement('button');b.dataset.k=k;b.textContent=name;
+    if(k==='turns')b.title='Spiral only · Number of turns (0.5–4)';
+    b.onmouseenter=()=>{arrowPanel.hover=k;invalidate();};
+    b.onmouseleave=()=>{if(arrowPanel){arrowPanel.hover=null;invalidate();}};
+    b.onclick=()=>{
+      const sel=arrowSelection();if(!sel||sel.id!==one.id||S.drag)return;
+      const a=clone(sel.o.arrow);
+      if(arrowLabels[k]){
+        if(enabled.has(k))enabled.delete(k);else enabled.add(k);
+        sync(a);
+        invalidate();return;
+      }
+      if(k==='tail'||k==='tip'){
+        if(!a[k]){arrowPick={one:sel,a,end:k};closeArrowPanel();return;}
+        delete a[k];
+      }else if(k==='double')a.double=!a.double;
+      else if(a.mode===k)return;
+      else a.mode=k;
+      arrowSave(sel,a);
+      sync(a);
+    };
+    opts.append(b);
+  }
+  function sync(a){
+    un.disabled=!H.stack.length;re.disabled=!H.redo.length;
+    for(const b of opts.children){
+      const k=b.dataset.k;
+      b.disabled=arrowDisabled(a,k);
+      if(k==='tip'||k==='tail'){
+        const text=(a[k]?'Detach ':'Attach ')+k;
+        if(b.textContent!==text)b.textContent=text;
+      }else b.setAttribute('aria-pressed',String(!b.disabled&&(enabled.has(k)||k===a.mode||k==='double'&&!!a.double)));
+    }
+    const k=S.drag?.h?.k||arrowPanel.hover;
+    const label=arrowLabels[k]&&!arrowDisabled(a,k)?arrowLabels[k]+' · '+Number(a[k].toFixed(2)):hint;
+    if(status.textContent!==label)status.textContent=label;
+  }
+  arrowPanel={box,enabled,sync,id:one.id,lid:one.lid};
+  document.body.append(box);sync(one.o.arrow);invalidate();
+}
+// Use the actual head and shaft edges, including curved and double-headed paths.
+function stageArrowHandles(one){
+  const {arrow:a,t}=one.o,n=C.arrowContour(a).nodes,m=(n.length-(a.double?6:3))/2;
+  const mid=(p,q)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
+  const base=mid(n[m],n[m+2]),tip=n[m+1],neck=mid(n[m-1],n[m+3]);
+  const unit=(x,y)=>{const d=Math.hypot(x,y)||1;return [x/d,y/d];};
+  const axis=unit(tip.x-base.x,tip.y-base.y);
+  const normal=i=>unit(n[2*m+2-i].x-n[i].x,n[2*m+2-i].y-n[i].y);
+  const i=Math.round((m-1)*.32),u=.55,L=a.length,sign=Math.sign(a.bend||1);
+  const angle=(u-1)*a.turns*2*Math.PI*sign,r=L*Math.pow(u,clamp(.7+Math.abs(a.bend)/L,.7,2));
+  const radial=[Math.cos(angle),Math.sin(angle)];
+  const spiral=a.mode==='Spiral';
+  const specs={
+    length:[tip,[1,0],2],shaft:[n[2*m+2-i],normal(i),2],
+    width:[n[m],[axis[1],-axis[0]],2],head:[n[m+2],axis,-1],
+    inset:[neck,axis,1/a.head],taper:[n[0],normal(0),2/a.shaft],
+    bend:spiral?[{x:r*radial[0]-L/2,y:r*radial[1]},radial,L/(sign*r*Math.log(u))]:[{x:0,y:a.bend},[0,1],1],
+    turns:[{x:-L/2,y:0},[1,0],1/L]
+  };
+  const handles=[];
+  for(const k of arrowPanel.enabled){
+    if(arrowDisabled(a,k))continue;
+    const [pt,dir,gain]=specs[k],anchor=w2s(...mapply(matOf(t),pt.x,pt.y)),p=anchor.slice();
+    while(handles.some(h=>Math.hypot(h.p[0]-p[0],h.p[1]-p[1])<19))p[1]-=21;
+    handles.push({k,p,anchor,dir,gain});
+  }
+  return handles;
+}
 function arrowControls(one){
+  if(arrowPanel)return stageArrowHandles(one);
+  if(!document.body.classList.contains('oskyn-mobile'))return [];
   const {arrow:a,t}=one.o;
   const pts=[['length',a.length/2,0],['shaft',0,(a.mode==='Curved'?a.bend:0)+a.shaft/2]];
   if(a.mode==='Straight')pts.push(['width',a.length/2-a.head,-a.width/2],['head',a.length/2-a.head,a.width/2]);
@@ -53,7 +162,9 @@ function arrowControls(one){
   return pts.filter(([k])=>k!=='length'||!(a.tip||a.tail)).map(([k,x,y])=>({k,p:w2s(...mapply(matOf(t),x,y))}));
 }
 function arrowDraw(ctx){
-  const one=arrowSelection();arrowButton.hidden=!one;
+  const one=arrowSelection();if(arrowPanel&&(!one||one.id!==arrowPanel.id||one.lid!==arrowPanel.lid||REC.armed))closeArrowPanel();
+  arrowButton.hidden=!one||!!arrowPanel;
+  if(arrowPanel)arrowPanel.sync(one.o.arrow);
   if(!one){arrowPick=null;return;}
   if(arrowPick&&one.id!==arrowPick.one.id)arrowPick=null;
   const r=stage.getBoundingClientRect(),[x,y]=w2s(one.o.t.x,one.o.t.y);
@@ -61,7 +172,22 @@ function arrowDraw(ctx){
   arrowButton.style.left=clamp(r.left+x-35,r.left+4,r.right-arrowButton.offsetWidth-4)+'px';
   arrowButton.style.top=(arrowPick?r.top+60:clamp(r.top+y-92,r.top+58,r.bottom-60))+'px';
   ctx.save();ctx.fillStyle='white';ctx.strokeStyle=CSSV.accent;ctx.lineWidth=2;
-  for(const h of arrowControls(one)){ctx.beginPath();ctx.arc(...h.p,5,0,Math.PI*2);ctx.fill();ctx.stroke();}
+  const handles=arrowControls(one);
+  if(arrowPanel)arrowPanel.handles=handles;
+  for(const h of handles){
+    if(h.anchor){ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();}
+    ctx.fillStyle=arrowPanel&&(arrowPanel.hover===h.k||S.drag?.h?.k===h.k)?'#ffdf48':'white';
+    ctx.beginPath();ctx.arc(...h.p,arrowPanel?6:5,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }
+  if(arrowPanel){
+    const h=handles.find(h=>h.k===(S.drag?.h?.k||arrowPanel.hover));
+    if(h){
+      const label=arrowLabels[h.k]+' · '+Number(one.o.arrow[h.k].toFixed(2))+(h.k==='turns'?' ↔':'');
+      ctx.font='bold 13px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      const w=ctx.measureText(label).width+16,x=clamp(h.p[0]-w/2,2,stageW-w-2),y=h.p[1]<40?h.p[1]+14:h.p[1]-38;
+      ctx.fillStyle='#171932';ctx.fillRect(x,y,w,24);ctx.fillStyle='white';ctx.fillText(label,x+8,y+12);
+    }
+  }
   if(arrowPick)for(const p of arrowTargets(one)){ctx.beginPath();ctx.arc(...p.xy,p.ref.ci==null?7:4,0,Math.PI*2);ctx.fill();ctx.stroke();}
   ctx.restore();
 }
@@ -98,26 +224,36 @@ function arrowDrag(d,w){
   }
   const [dx,dy]=mapply([...d.inv.slice(0,4),0,0],w.x-d.start.x,w.y-d.start.y);
   const a=d.o.arrow={...d.base},k=h.k;
+  if(h.dir){
+    const value=a[k]+(dx*h.dir[0]+dy*h.dir[1])*h.gain;
+    a[k]=k==='turns'?clamp(d.base.turns+(w.x-d.start.x)*S.view.z/100,.5,4):
+      k==='bend'?(a.mode==='Spiral'?spiralBend(d.base,value):value):
+      k==='inset'?clamp(value,0,.8):k==='taper'?clamp(value,-1,.96):Math.max(.5,value);
+  }else{
   a[k]+=k==='length'?dx*2:k==='shaft'?dy*2:k==='width'?-dy*2:k==='head'?-dx:dy;
   if(k==='inset')a.inset=clamp(d.base.inset+dx/a.head,0,.8);
   else if(k==='taper')a.taper=clamp(d.base.taper+2*dy/a.shaft,-1,.96);
   else if(k!=='bend')a[k]=Math.max(.5,a[k]);
+  if(k==='bend'&&a.mode==='Spiral')a.bend=spiralBend(d.base,a.bend);
+  }
   d.o.contours=[C.arrowContour(a)];invalidate();
 }
 arrowButton.onclick=()=>{
   if(arrowPick){arrowPick=null;invalidate();return;}
   const one=arrowSelection();if(!one)return;
   if(REC.armed)return protest('Leave Record mode to edit arrows.');
-  editArrow(one);
+  if(document.body.classList.contains('oskyn-mobile'))editArrow(one);
+  else openArrowPanel(one);
 };
 function editArrow(one){
   let a=clone(one.o.arrow),active='',drag,ghost,scale;
   const past=[],future=[],box=document.createElement('dialog');
-  const controls={length:'Length',shaft:'Shaft width',width:'Head width',head:'Head length',inset:'Head inset',taper:'Taper',bend:'Bend',turns:'Turns'};
+  const controls=arrowLabels;
   box.id='arrowEditor';
   box.innerHTML=`<style>
   #arrowEditor[open]{margin:auto;padding:10px;width:min(760px,100%);height:min(790px,100%);max-width:100%;max-height:100%;box-sizing:border-box;border:none;background:var(--panel);color:var(--fg);display:flex;flex-direction:column;gap:6px;touch-action:none;user-select:none}
   #arrowEditor button{min-height:44px;border-radius:8px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);font-size:14px;flex:1}
+  #arrowEditor button:disabled{opacity:.36;cursor:not-allowed}
   #arrowEditor button.on{background:var(--accent);color:var(--accentFg,white)}
   #arrowEditor .row{display:flex;gap:4px} #arrowEditor .opts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
   #arrowEditor canvas{min-height:0;min-width:0;width:100%;flex:1;background:white;border-radius:10px}
@@ -133,7 +269,7 @@ function editArrow(one){
     for(const b of opts.children){
       const k=b.dataset.k;
       b.classList.toggle('on',k===a.mode||k==='double'&&a.double);
-      b.disabled=k==='turns'&&a.mode!=='Spiral'||k==='bend'&&a.mode==='Straight'||k==='length'&&!!(a.tip||a.tail);
+      b.disabled=arrowDisabled(a,k);
       if(k==='double')b.textContent='Double head';
       if(k==='tip'||k==='tail')b.textContent=(a[k]?'Detach ':'Attach ')+k;
     }
@@ -186,7 +322,9 @@ function editArrow(one){
     drag.moved=true;ghost ||= C.arrowContour(base);
     const delta=k==='bend'?dy:Math.abs(dx)>=Math.abs(dy)?dx:-dy;
     const [gain,min,max]=k==='turns'?[.01,.5,4]:k==='inset'?[.004,0,.8]:k==='taper'?[.004,-1,.96]:[1/drag.scale,k==='bend'?-base.length*2:.5,Math.max(10000,base.length*3)];
-    a[k]=clamp(base[k]+delta*gain,min,max);paint();
+    a[k]=clamp(base[k]+delta*gain,min,max);
+    if(k==='bend'&&a.mode==='Spiral')a.bend=spiralBend(base,a.bend);
+    paint();
   };
   box.onpointerup=box.onpointercancel=box.onlostpointercapture=e=>{
     if(!drag||drag.id!==e.pointerId)return;
@@ -479,6 +617,7 @@ function onDown(e) {
     S.drag=nodes?{type:'node-marquee',start:p.w,cur:p.w,lid:one.lid,id:one.id,base:e.shiftKey?kNodeKeys().slice():[],forceMarquee:true,clickTool:S.tool}:{type:'marquee',start:p.w,cur:p.w,base:e.shiftKey?S.sel.slice():[],forceMarquee:true,clickTool:S.tool};
     stage.style.cursor='crosshair';invalidate();return;
   }
+  if(arrowPanel){arrowDown(p);return;}
   if(arrowPick&&arrowDown(p))return;
   if(!selectionControlsHidden()){
     if(mirrorDown(e,p))return;
@@ -504,6 +643,11 @@ function onDown(e) {
 }
 function onMove(e) {
   const p = stagePt(e);
+  if(arrowPanel&&!S.drag){
+    const h=arrowPanel.handles?.find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
+    if(arrowPanel.hover!==h?.k){arrowPanel.hover=h?.k;invalidate();}
+    stage.style.cursor=h?'grab':'default';return;
+  }
   mirrorHover(p);
   if(starSelection()&&!S.drag)invalidate();
   S.cursorW = p.w;
@@ -617,6 +761,7 @@ function onUp(e) {
   if (S.pen) penUp();
 }
 function onDbl(e) {
+  if(arrowPanel)return;
   if(singleSel()?.o.mirror){mirrorBegin();return;}
   if (REC.armed) { protest('Leave Record mode before adding or removing nodes.'); return; }
   const p = stagePt(e);

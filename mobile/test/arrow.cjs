@@ -7,7 +7,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.setDefaultTimeout(8000);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
  await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
- await p.setContent(html.slice(0,i)+'\nwindow.M={S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
+ await p.setContent(html.slice(0,i)+'\nwindow.M={arrowControls,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
  await p.locator('#mFoot .primary').click();
  await p.evaluate(()=>{M.loadDoc(M.C.mkDoc());M.setTool('star')});
  const c=await p.context().newCDPSession(p);
@@ -25,8 +25,35 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert((await read()).length>0);
  const box=p.locator('#arrowEditor'),btn=name=>box.getByRole('button',{name,exact:true});
  await p.locator('#arrowEdit')[mobile?'tap':'click']();
+ assert(await btn('Turns').isDisabled());
+ assert(await btn('Turns').evaluate(b=>Number(getComputedStyle(b).opacity)<.6));
+ assert.equal(await box.locator('canvas').count(),mobile?1:0);
  await btn('Spiral')[mobile?'tap':'click']();
- await btn('Curved')[mobile?'tap':'click']();await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
+ assert(await btn('Turns').isEnabled());
+ if(!mobile){
+   const stage=await p.locator('#stage').boundingBox();
+   const knobs=()=>p.evaluate(()=>M.arrowControls(M.singleSel()));
+   for(const k of ['length','shaft','width','head','inset','taper','bend','turns']){
+     const b=box.locator('[data-k='+k+']');
+     await b.click();assert.equal(await b.getAttribute('aria-pressed'),'true');
+     const h=(await knobs()).find(n=>n.k===k),[x,y]=h.p;
+     const before=await read(),step=k==='bend'?150:k==='turns'?50:6;
+     await p.mouse.move(stage.x+x,stage.y+y);await p.mouse.down();
+     await p.mouse.move(stage.x+x+step*h.dir[0],stage.y+y+step*h.dir[1],{steps:5});await p.mouse.up();
+     const after=await read();
+     assert.notEqual(after[k],before[k],k);
+     assert.equal(Math.sign(after.bend),Math.sign(before.bend));
+   }
+   assert.equal((await knobs()).length,8);
+   await btn('Undo').click();assert.equal((await read()).turns,1.25);
+   await btn('Redo').click();assert(Math.abs((await read()).turns-1.75)<.001);
+   await btn('Length').click();assert.equal((await knobs()).length,7);
+ }else{
+   await btn('Turns').tap();await swipe(100,250,50,0);
+   await btn('Back').tap();await btn('Bend').tap();await swipe(140,160,0,320);
+   await btn('Back').tap();
+ }
+ await btn('Curved')[mobile?'tap':'click']();assert(await btn('Turns').isDisabled());await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
  assert.equal((await read()).mode,'Curved');assert((await read()).double);
  await p.evaluate(()=>{
    const {C,S}=M,o=M.singleSel().o,l=C.mkLayer('targets'),k=l.kfs[0];
