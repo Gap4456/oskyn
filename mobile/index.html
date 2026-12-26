@@ -6958,6 +6958,18 @@ function arrowSave(one,a,bake=false){
 }
 const arrowLabels={length:'Length',shaft:'Shaft width',width:'Head width',head:'Head length',inset:'Head inset',taper:'Taper',bend:'Bend',turns:'Turns'};
 let arrowPanel=null;
+function switchArrowMode(a,key){
+  const next=key===a.mode?a.previousMode:key;
+  if(!['Straight','Curved','Spiral'].includes(next)||next===a.mode)return false;
+  // Curves and spirals use bend differently. Keep each adjustment on this arrow.
+  if(a.mode==='Curved')a.curveBend=a.bend;
+  if(a.mode==='Spiral')a.spiralBend=a.bend;
+  if(next==='Curved')a.bend=a.curveBend??a.bend;
+  if(next==='Spiral')a.bend=a.spiralBend??a.bend;
+  a.previousMode=a.mode;
+  a.mode=next;
+  return true;
+}
 function arrowDisabled(a,k){
   return k==='turns'&&a.mode!=='Spiral'||k==='bend'&&a.mode==='Straight'||k==='length'&&!!(a.tip||a.tail);
 }
@@ -7012,8 +7024,7 @@ function openArrowPanel(one){
         if(!a[k]){arrowPick={one:sel,a,end:k};closeArrowPanel();return;}
         delete a[k];
       }else if(k==='double')a.double=!a.double;
-      else if(a.mode===k)return;
-      else a.mode=k;
+      else if(!switchArrowMode(a,k))return;
       arrowSave(sel,a);
       sync(a);
     };
@@ -7219,10 +7230,11 @@ function editArrow(one){
   opts.onclick=e=>{
     const k=e.target.dataset.k;if(!k||controls[k])return;
     if((k==='tail'||k==='tip')&&!a[k]){arrowPick={one,a,end:k};box.close();invalidate();return;}
-    record(clone(a));
+    const before=clone(a);
     if(k==='double')a.double=!a.double;
     else if(k==='tail'||k==='tip')delete a[k];
-    else a.mode=k;
+    else if(!switchArrowMode(a,k))return;
+    record(before);
     paint();
   };
   box.onpointerdown=e=>{

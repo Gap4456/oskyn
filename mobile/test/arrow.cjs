@@ -29,7 +29,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  assert(await btn('Turns').isDisabled());
  assert(await btn('Turns').evaluate(b=>Number(getComputedStyle(b).opacity)<.6));
  assert.equal(await box.locator('canvas').count(),mobile?1:0);
- await btn('Spiral')[mobile?'tap':'click']();
+ const mode=async(key,expected)=>{
+   await btn(key)[mobile?'tap':'click']();
+   assert(await btn(expected).evaluate(b=>b.classList.contains('on')||b.getAttribute('aria-pressed')==='true'),key+' → '+expected);
+ };
+ await mode('Straight','Straight');
+ await mode('Curved','Curved');
+ await mode('Spiral','Spiral');
+ await mode('Spiral','Curved');
+ await mode('Straight','Straight');
+ await mode('Straight','Curved');
+ await mode('Curved','Straight');
+ await mode('Spiral','Spiral');
+ await mode('Straight','Straight');
+ await mode('Straight','Spiral');
  assert(await btn('Turns').isEnabled());
  if(!mobile){
    const stage=await p.locator('#stage').boundingBox();
@@ -65,7 +78,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await btn('Back').tap();await btn('Bend').tap();await swipe(140,160,0,320);
    await btn('Back').tap();
  }
- await btn('Curved')[mobile?'tap':'click']();assert(await btn('Turns').isDisabled());await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
+ const spiral=await read();
+ await mode('Curved','Curved');
+ if(!mobile)assert.notEqual((await read()).bend,spiral.bend);
+ await mode('Curved','Spiral');
+ if(!mobile)assert.equal((await read()).bend,spiral.bend);
+ await mode('Curved','Curved');assert(await btn('Turns').isDisabled());await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
  assert.equal((await read()).mode,'Curved');assert((await read()).double);
  await p.evaluate(()=>{
    const {C,S}=M,o=M.singleSel().o,l=C.mkLayer('targets'),k=l.kfs[0];
