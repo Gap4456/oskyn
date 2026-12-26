@@ -42,12 +42,19 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      await b.click();assert.equal(await b.getAttribute('aria-pressed'),'true');
      const h=(await knobs()).find(n=>n.k===k),[x,y]=h.p;
      const before=await read(),step=k==='bend'?150:k==='turns'?50:6;
-     await p.mouse.move(stage.x+x,stage.y+y);await p.mouse.down();
+     if(k==='inset')await p.evaluate(()=>document.documentElement.dataset.theme='dark');
+     await p.mouse.move(stage.x+x,stage.y+y);
+     await b.evaluate(b=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+     assert.equal(await b.evaluate(b=>getComputedStyle(b).animationName),'arrowHandlePulse',k);
+     assert.equal(await box.locator('.handle-lit').count(),1);
+     await p.mouse.down();
      await p.mouse.move(stage.x+x+step*h.dir[0],stage.y+y+step*h.dir[1],{steps:5});await p.mouse.up();
      const after=await read();
      assert.notEqual(after[k],before[k],k);
      assert.equal(Math.sign(after.bend),Math.sign(before.bend));
    }
+   await p.mouse.move(stage.x+5,stage.y+5);
+   await box.locator('.handle-lit').waitFor({state:'detached'});
    assert.equal((await knobs()).length,8);
    await btn('Undo').click();assert.equal((await read()).turns,1.25);
    await btn('Redo').click();assert(Math.abs((await read()).turns-1.75)<.001);

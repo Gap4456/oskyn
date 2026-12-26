@@ -33,6 +33,9 @@ const arrowButton=document.createElement('button');
 arrowButton.id='arrowEdit';arrowButton.hidden=true;
 arrowButton.style.cssText='position:fixed;z-index:30;background:var(--panel);color:var(--fg);border:1px solid var(--accent);border-radius:8px;min-height:44px;padding:6px 12px';
 document.body.append(arrowButton);
+stage.addEventListener('pointerleave',()=>{
+  if(arrowPanel&&!S.drag){arrowPanel.hover=null;invalidate();}
+});
 function arrowSelection(){
   if(!['arrow','select'].includes(S.tool)||S.playing)return null;
   const one=singleSel();return one?.o.arrow&&!getLayer(one.lid).locked?one:null;
@@ -68,6 +71,12 @@ function openArrowPanel(one){
     #arrowEditor button[aria-pressed=true]{background:var(--accent);color:var(--accentFg,white)}
     #arrowEditor button:disabled{opacity:.36;cursor:not-allowed}
     #arrowEditor button:not(:disabled):hover{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+    #arrowEditor button.handle-lit{box-shadow:inset 0 0 0 2px currentColor;animation:arrowHandlePulse 1.45s ease-in-out infinite}
+    @keyframes arrowHandlePulse{
+      0%,100%{background-color:color-mix(in srgb,var(--accent),black 16%)}
+      50%{background-color:color-mix(in srgb,var(--accent),white 23%)}
+    }
+    @media(prefers-reduced-motion:reduce){#arrowEditor button.handle-lit{animation:none}}
     #arrowEditor header{position:absolute;top:5px;right:5px;display:grid;grid-template-columns:24px 24px;gap:2px}
     #arrowEditor header button{height:21px;border-radius:4px;font-size:15px;line-height:1}
     #arrowEditor header button:not(.done){grid-row:2}
@@ -110,6 +119,11 @@ function openArrowPanel(one){
     for(const b of opts.children){
       const k=b.dataset.k;
       b.disabled=arrowDisabled(a,k);
+      const lit=enabled.has(k)&&!b.disabled&&k===(S.drag?.h?.k||arrowPanel.hover);
+      if(lit&&!b.classList.contains('handle-lit')){
+        b.scrollIntoView({block:'nearest',inline:'nearest'});
+      }
+      b.classList.toggle('handle-lit',lit);
       if(k==='tip'||k==='tail'){
         const text=(a[k]?'Detach ':'Attach ')+k;
         if(b.textContent!==text)b.textContent=text;
@@ -173,7 +187,6 @@ function arrowDraw(ctx){
   arrowButton.style.top=(arrowPick?r.top+60:clamp(r.top+y-92,r.top+58,r.bottom-60))+'px';
   ctx.save();ctx.fillStyle='white';ctx.strokeStyle=CSSV.accent;ctx.lineWidth=2;
   const handles=arrowControls(one);
-  if(arrowPanel)arrowPanel.handles=handles;
   for(const h of handles){
     if(h.anchor){ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();}
     ctx.fillStyle=arrowPanel&&(arrowPanel.hover===h.k||S.drag?.h?.k===h.k)?'#ffdf48':'white';
@@ -644,7 +657,8 @@ function onDown(e) {
 function onMove(e) {
   const p = stagePt(e);
   if(arrowPanel&&!S.drag){
-    const h=arrowPanel.handles?.find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
+    const sel=arrowSelection();
+    const h=sel&&stageArrowHandles(sel).find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
     if(arrowPanel.hover!==h?.k){arrowPanel.hover=h?.k;invalidate();}
     stage.style.cursor=h?'grab':'default';return;
   }
