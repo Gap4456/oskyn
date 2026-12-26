@@ -1126,6 +1126,19 @@ function drawOverlay(ctx) {
     ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.restore();
     ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   }
+  if(S.pivotGuide && ['select','node'].includes(S.tool)){
+    const point=one ? (!one.o.skel && !one.o.mirror && mapply(matOf(one.o.t),...getPivot(one.o))) : multiTransformState()?.pivot;
+    if(point){
+      const [x,y]=w2s(...point);
+      ctx.save();ctx.setLineDash([]);ctx.beginPath();
+      ctx.arc(x,y,6,0,Math.PI*2);
+      ctx.moveTo(x-10,y);ctx.lineTo(x+10,y);
+      ctx.moveTo(x,y-10);ctx.lineTo(x,y+10);
+      ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
+      ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+      ctx.lineWidth=1.5;ctx.strokeStyle=acc;ctx.stroke();ctx.restore();
+    }
+  }
   if(!selectionControlsHidden())mirrorOverlay(ctx);
   arcDraw(ctx);
   starDraw(ctx);

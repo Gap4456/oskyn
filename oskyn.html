@@ -6679,6 +6679,19 @@ function drawOverlay(ctx) {
     ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.restore();
     ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   }
+  if(S.pivotGuide && ['select','node'].includes(S.tool)){
+    const point=one ? (!one.o.skel && !one.o.mirror && mapply(matOf(one.o.t),...getPivot(one.o))) : multiTransformState()?.pivot;
+    if(point){
+      const [x,y]=w2s(...point);
+      ctx.save();ctx.setLineDash([]);ctx.beginPath();
+      ctx.arc(x,y,6,0,Math.PI*2);
+      ctx.moveTo(x-10,y);ctx.lineTo(x+10,y);
+      ctx.moveTo(x,y-10);ctx.lineTo(x,y+10);
+      ctx.lineWidth=5;ctx.strokeStyle='#111';ctx.stroke();
+      ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+      ctx.lineWidth=1.5;ctx.strokeStyle=acc;ctx.stroke();ctx.restore();
+    }
+  }
   if(!selectionControlsHidden())mirrorOverlay(ctx);
   arcDraw(ctx);
   starDraw(ctx);
@@ -7241,7 +7254,13 @@ function setTool(id) {
 function selectionControlsHidden(){return S.tool==='select'&&!!S.shiftHeld&&S.drag?.type!=='star';}
 window.addEventListener('keydown',e=>{if(e.key==='Shift'&&!e.target.closest?.('input,textarea,select,[contenteditable="true"]')){S.shiftHeld=true;if(S.tool==='select')stage.style.cursor='move';invalidate();}});
 window.addEventListener('keyup',e=>{if(e.key==='Shift'){S.shiftHeld=false;if(S.tool==='select')stage.style.cursor='default';invalidate();}});
-window.addEventListener('blur',()=>{S.shiftHeld=false;invalidate();});
+function updatePivotGuide(e){
+  const show=!!(e.ctrlKey && e.altKey && e.shiftKey && !e.target?.closest?.('input,textarea,select,[contenteditable="true"]'));
+  if(show!==S.pivotGuide){S.pivotGuide=show;invalidate();}
+}
+window.addEventListener('keydown',updatePivotGuide,true);
+window.addEventListener('keyup',updatePivotGuide,true);
+window.addEventListener('blur',()=>{S.shiftHeld=false;S.pivotGuide=false;invalidate();});
 
 /* ---------- hit testing & creation ---------- */
 function hitAt(x, y, tolPx, rigFirst) {

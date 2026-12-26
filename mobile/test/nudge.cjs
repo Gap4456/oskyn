@@ -44,7 +44,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await move('Control+ArrowUp',[0,1,2,3],0,-.1);
  const pivot=()=>p.evaluate(()=>{const o=M.singleSel().o;return M.C.mapply(M.C.matOf(o.t),...M.getPivot(o))});
  const origin=await pivot();
- await move('Control+Alt+Shift+ArrowRight',[],0,0);
+ await p.evaluate(()=>{
+   const arc=CanvasRenderingContext2D.prototype.arc;
+   window.guides=[];
+   CanvasRenderingContext2D.prototype.arc=function(x,y,r,...args){
+     if(M.S.pivotGuide && r===6)window.guides.push([x,y]);
+     return arc.call(this,x,y,r,...args);
+   };
+ });
+ for(const key of ['Control','Alt','Shift'])await p.keyboard.down(key);
+ await p.keyboard.press('ArrowRight');
+ await p.waitForFunction(()=>{
+   const o=M.singleSel().o, [x,y]=M.w2s(...M.C.mapply(M.C.matOf(o.t),...M.getPivot(o)));
+   return window.guides.some(([a,b])=>Math.hypot(a-x,b-y)<.001);
+ },null,{timeout:2000});
+ for(const key of ['Shift','Alt','Control'])await p.keyboard.up(key);
+ assert.equal(await p.evaluate(()=>M.S.pivotGuide),false);
  await move('Control+Alt+Shift+ArrowUp',[],0,0);
  const center=await pivot();
  assert(Math.hypot(center[0]-origin[0]-1,center[1]-origin[1]+1)<1e-6);

@@ -549,7 +549,13 @@ function setTool(id) {
 function selectionControlsHidden(){return S.tool==='select'&&!!S.shiftHeld&&S.drag?.type!=='star';}
 window.addEventListener('keydown',e=>{if(e.key==='Shift'&&!e.target.closest?.('input,textarea,select,[contenteditable="true"]')){S.shiftHeld=true;if(S.tool==='select')stage.style.cursor='move';invalidate();}});
 window.addEventListener('keyup',e=>{if(e.key==='Shift'){S.shiftHeld=false;if(S.tool==='select')stage.style.cursor='default';invalidate();}});
-window.addEventListener('blur',()=>{S.shiftHeld=false;invalidate();});
+function updatePivotGuide(e){
+  const show=!!(e.ctrlKey && e.altKey && e.shiftKey && !e.target?.closest?.('input,textarea,select,[contenteditable="true"]'));
+  if(show!==S.pivotGuide){S.pivotGuide=show;invalidate();}
+}
+window.addEventListener('keydown',updatePivotGuide,true);
+window.addEventListener('keyup',updatePivotGuide,true);
+window.addEventListener('blur',()=>{S.shiftHeld=false;S.pivotGuide=false;invalidate();});
 
 /* ---------- hit testing & creation ---------- */
 function hitAt(x, y, tolPx, rigFirst) {
