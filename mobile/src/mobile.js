@@ -469,6 +469,7 @@ function mobileSelectFrame(e,canvas){
     const all=canvas===tlR,from=S.fsel&&S.fsel.all===all&&(all||S.fsel.lid===l?.id)?S.fsel.anchor:S.frame;
     S.fsel={a:Math.min(from,c.f),b:Math.max(from,c.f),anchor:from,all,...(!all&&l?{lid:l.id}:{})};
   }else S.fsel=null;
+  if(l&&!S.fsel&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.clientX-tlC.getBoundingClientRect().left<S.doc.frames*CW)resolvePending(l,c.f);
   if(l)selectLayer(l.id);setFrame(c.f);
   const key=l&&c.f>0&&!S.fsel&&C.kfAt(l,c.f);
   keyFocus=key?{layer:l,key}:null;

@@ -13411,6 +13411,41 @@ let frameKeyUndo=null;
 window.addEventListener('keyup',e=>{if(e.key==='F5')frameKeyUndo=null;});
 window.addEventListener('blur',()=>{frameKeyUndo=null;});
 /* ---------- frame actions ---------- */
+// Protect edits on a held exposure. Explicit key creation, interpolated
+// frames and Record keep their own insertion rules.
+const editExposure=C.ensureEditable;
+C.ensureEditable=function(layer,f){
+  const k=editExposure(layer,f);
+  if(k.f>=f||k.tween!=='none'||!k.objs.length||f!==S.frame||REC.armed||
+     layer.locked||!layers().includes(layer))return k;
+  const draft=C.mkKf(f,clone(k.objs));
+  draft.pendingFrom=k.f;
+  layer.kfs.splice(layer.kfs.indexOf(k)+1,0,draft);
+  return draft;
+};
+function pendingChoice(l,f){
+  if(!l||l.locked||REC.armed)return null;
+  const exact=C.kfAt(l,f);
+  if(exact?.pendingFrom!=null)return {key:exact};
+  const pending=l.kfs.filter(k=>k.pendingFrom!=null);
+  const key=pending.find(k=>k.f===S.frame)||(pending.length===1?pending[0]:null);
+  if(!key)return null;
+  const prev=l.kfs[l.kfs.indexOf(key)-1];
+  if(!prev||prev.f!==key.pendingFrom||prev.pendingFrom!=null||prev.tween!=='none'||key.tween!=='none'||key.sound||key.script||key.scene)return null;
+  return {key,prev};
+}
+function resolvePending(l,f){
+  const choice=pendingChoice(l,f);if(!choice)return;
+  const {key,prev}=choice;
+  // Undo should return directly to the draft even after a timeline jump.
+  const frame=S.frame,lid=S.layerId;
+  S.frame=key.f;S.layerId=l.id;pushUndo();S.frame=frame;S.layerId=lid;
+  if(prev){
+    prev.objs=key.objs;l.kfs.splice(l.kfs.indexOf(key),1);
+    toast('Applied to frame '+(prev.f+1)+' · Undo to restore ?');
+  }else delete key.pendingFrom;
+  pruneSel();commit();refreshAll();
+}
 function frameAction(kind, continueFrameUndo = false) {
   if(S.tool==='camera'&&!S.edit.length&&S.doc.camera&&!['key','clearkey'].includes(kind))return protest('Camera tween is automatic. Select a drawing layer to edit its frames.');
   if(S.tool==='camera'&&!S.edit.length&&S.doc.camera&&['key','clearkey'].includes(kind))return cameraKey(kind==='clearkey');
@@ -13418,6 +13453,15 @@ function frameAction(kind, continueFrameUndo = false) {
   if (!l) return;
   if(kind==='rmframe'){removeSelectedFrames(l,f);return;}
   if(!continueFrameUndo)pushUndo();
+  const draft=C.kfAt(l,f);
+  if(draft?.pendingFrom!=null&&['key','motion','shape'].includes(kind)){
+    const prev=l.kfs[l.kfs.indexOf(draft)-1];
+    if(kind!=='key'&&prev){
+      C.setTweenAt(d,l,prev.f,kind);
+      if(kind==='shape'&&C.shapeTweenIssues(l,prev.f))toast('Shape tween: check matching paths.');
+    }
+    delete draft.pendingFrom;commit();refreshAll();return;
+  }
   let fail = '';
   switch (kind) {
     case 'frame':
@@ -13635,6 +13679,21 @@ function drawTimeline() {
   ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, Hc); ctx.stroke();
 
   for(const f of onionPins()){ctx.save();ctx.globalAlpha=S.onion.on ? .85 : .4;ctx.lineWidth=2;ctx.strokeStyle=onionColor(f);ctx.strokeRect(f*CW+1,1,CW-2,Math.max(1,Hc-2));ctx.restore();}
+  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  const size=Math.min(CW-2,RH-4,22);
+  ctx.font='bold '+size+'px sans-serif';
+  ls.forEach((l,row)=>{
+    for(const k of l.kfs)if(k.pendingFrom!=null){
+      const x=(k.f+.5)*CW,y=(row+.5)*RH;
+      ctx.fillStyle='#ffda65';ctx.fillRect(x-size/2,y-size/2-1,size,size+2);
+      ctx.fillStyle='#20192f';ctx.fillText('?',x,y+1);
+    }
+    if(pendingHover?.l===l){
+      const prev=pendingChoice(l,pendingHover.f)?.prev;
+      if(prev){ctx.lineWidth=2;ctx.strokeStyle=CSSV.accent;ctx.strokeRect(prev.f*CW+1,row*RH+1,CW-2,RH-2);}
+    }
+  });
+  ctx.restore();
   const rc = rctx;
   rc.setTransform(dpr, 0, 0, dpr, 0, 0);
   rc.fillStyle = CSSV.panel; rc.fillRect(0, 0, W, RULER);
@@ -13657,7 +13716,8 @@ function drawTimeline() {
 }
 
 /* ---------- timeline interaction ---------- */
-let tlDrag = null;
+let tlDrag = null,pendingHover=null;
+tlC.addEventListener('pointerleave',()=>{if(pendingHover){pendingHover=null;invalidate();}});
 // Keep every content-bearing key, including hidden and locked layers.
 function timelineTailMinimum() {
   let n=S.edit.length?1:(S.doc.camera?.keys?.at(-1)?.f||0)+1;
@@ -13747,12 +13807,19 @@ tlC.addEventListener('pointerdown', (e) => {
   const kf = l && C.kfAt(l, c.f);
   if (kf) autoTab('frame');
   tlDrag = kf && kf.f > 0 ? { type: 'kf', layer: l, cur: c.f, moved: false } : { type: 'scrub' };
+  if(l&&e.button===0&&!e.altKey&&e.clientX-tlC.getBoundingClientRect().left<S.doc.frames*CW&&pendingChoice(l,c.f))
+    tlDrag.choice={l,...c,x:e.clientX,y:e.clientY};
 });
 tlC.addEventListener('pointermove', (e) => {
   if (!tlDrag) {
+    const c=cellAt(e,tlC),l=layers().slice().reverse()[c.row];
+    const hover=!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.clientX-tlC.getBoundingClientRect().left<S.doc.frames*CW&&pendingChoice(l,c.f);
+    if(hover||pendingHover){pendingHover=hover?{l,f:c.f}:null;invalidate();}
+    if(hover){tlC.style.cursor='pointer';tlC.title=hover.prev?'Apply changes to frame '+(hover.prev.f+1)+' (Undo restores ?)':'Keep as keyframe';return;}
     const hit=timelineTailHit(e);tlC.style.cursor=hit?'ew-resize':'';
     tlC.title=hit?'Drag to extend frames or trim empty trailing frames':'';return;
   }
+  if(tlDrag.choice&&Math.hypot(e.clientX-tlDrag.choice.x,e.clientY-tlDrag.choice.y)>5)delete tlDrag.choice;
   if(tlDrag.type==='tail') {
     timelineTailMove(e);
     return;
@@ -13776,7 +13843,13 @@ tlC.addEventListener('pointermove', (e) => {
     tlDrag.cur = c.f; S.frame = c.f; updateTime(); invalidate();
   }
 });
-const endTl = () => { if(tlDrag?.type==='tail'){timelineTailEnd();return;} if (tlDrag && tlDrag.moved) commit(); tlDrag = null; };
+const endTl = e => {
+  const q=tlDrag?.choice;
+  if(q&&!tlDrag.moved&&e?.type==='pointerup'&&Math.hypot(e.clientX-q.x,e.clientY-q.y)<=5){
+    const c=cellAt(e,tlC);
+    if(c.row===q.row&&c.f===q.f){pendingHover=null;resolvePending(q.l,q.f);}
+  }
+  if(tlDrag?.type==='tail'){timelineTailEnd();return;} if (tlDrag && tlDrag.moved) commit(); tlDrag = null; };
 tlC.addEventListener('pointerup', endTl); tlC.addEventListener('pointercancel', () => {if(tlDrag?.type==='tail')timelineTailEnd(true);else endTl();});
 function onionPinHit(e) {
   const r=tlR.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -16460,6 +16533,7 @@ function showHelp() {
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
+    ['Temporary keyframe (?)','Editing held artwork creates a ? at the playhead. Click ? or + Key to keep it. Tween or Shape connects the previous key to it. Click another cell in the same row to apply edits to the previous key. Undo restores ?. Other rows leave it pending.',null,'temporary keyframe pagaidu kadrs'],
     ['Smart Stroke · Σ','Use Selection (V) to select two or more filled shapes on unlocked layers. Choose Σ in '+(phone?'More (⋯)':'the top bar')+'. In Object → Σ Outline, leave Keep individual strokes off for a single shared outline. Select a member and press Σ again to remove it.','#bSmart','kontūra viena līnija apmale kopīga līnija outline border'],
     ['Motion tween','Place the object on the first keyframe. Insert a later key with + Key, move the object there, then select the first key and choose Tween. Set Easing in Frame.','[data-fr="motion"]','kustība pārvietošana bumba'],
     ['Shape tween','Create two keyframes with compatible vector shapes. Edit the second shape, return to the first key and choose Shape.','[data-fr="shape"]','forma morph'],
@@ -18233,6 +18307,7 @@ function mobileSelectFrame(e,canvas){
     const all=canvas===tlR,from=S.fsel&&S.fsel.all===all&&(all||S.fsel.lid===l?.id)?S.fsel.anchor:S.frame;
     S.fsel={a:Math.min(from,c.f),b:Math.max(from,c.f),anchor:from,all,...(!all&&l?{lid:l.id}:{})};
   }else S.fsel=null;
+  if(l&&!S.fsel&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.clientX-tlC.getBoundingClientRect().left<S.doc.frames*CW)resolvePending(l,c.f);
   if(l)selectLayer(l.id);setFrame(c.f);
   const key=l&&c.f>0&&!S.fsel&&C.kfAt(l,c.f);
   keyFocus=key?{layer:l,key}:null;
