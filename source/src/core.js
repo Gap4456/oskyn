@@ -574,16 +574,27 @@ function ellipseContour(rx, ry) {
 }
 // A plain rectangle stores four corners. Extra endpoints exist only where
 // an actual rounded corner needs a cubic arc; expanded form is evaluation-only.
+// Elliptical radii are fractions of the two half-sides. Circular corners
+// retain the legacy fraction of the shorter displayed half-side.
+function rectRadii(shape,i){
+  const {w,h}=shape,pair=shape.ellipse?.[i];
+  if(Array.isArray(pair)&&pair.length===2&&pair.every(Number.isFinite))
+    return [clamp(pair[0],0,1)*w/2,clamp(pair[1],0,1)*h/2];
+  const aspect=Number.isFinite(shape.aspect)&&shape.aspect>0?shape.aspect:1;
+  const r=clamp(shape.r[i],0,1)*Math.min(w*aspect,h)/2;
+  return [r/aspect,r];
+}
 function rectShapeContour(shape,expanded=false){
-  // Construct circular corners in displayed proportions, then return to local space.
-  if(Number.isFinite(shape.aspect)&&shape.aspect>0&&shape.aspect!==1){
-    const c=rectShapeContour({...shape,aspect:1,w:shape.w*shape.aspect},expanded);
-    for(const n of c.nodes){n.x/=shape.aspect;n.ix/=shape.aspect;n.ox/=shape.aspect;}
-    return c;
+  const x=shape.w/2,y=shape.h/2,r=shape.r,k=.5522847498307936;
+  const nodes=Array.from({length:8},()=>node(0,0)),ids=shape.ids||[];
+  // Each pair starts on one straight edge and ends on the adjacent edge.
+  for(const [a,b,sx,sy,i] of [[1,2,1,-1,1],[3,4,1,1,2],[5,6,-1,1,3],[7,0,-1,-1,0]]){
+    const [rx,ry]=rectRadii(shape,i),horizontal=a===1||a===5;
+    const h=nodes[horizontal?a:b],v=nodes[horizontal?b:a];
+    h.x=sx*(x-rx);h.y=sy*y;v.x=sx*x;v.y=sy*(y-ry);
+    h[horizontal?'ox':'ix']=sx*rx*k||0;
+    v[horizontal?'iy':'oy']=sy*ry*k||0;
   }
-  const {w,h}=shape,x=w/2,y=h/2,r=shape.r.map(v=>clamp(v,0,1)*Math.min(w,h)/2),k=.5522847498307936;
-  const points=[[-x+r[0],-y],[x-r[1],-y],[x,-y+r[1]],[x,y-r[2]],[x-r[2],y],[-x+r[3],y],[-x,y-r[3]],[-x,-y+r[0]]],nodes=points.map(p=>node(...p)),ids=shape.ids||[];
-  for(const [a,b,dx,dy,corner] of [[1,2,1,1,1],[3,4,-1,1,2],[5,6,-1,-1,3],[7,0,1,-1,0]]){const v=r[corner]*k;if(a===1||a===5){nodes[a].ox=dx*v||0;nodes[b].iy=-dy*v||0;}else{nodes[a].oy=dy*v||0;nodes[b].ix=-dx*v||0;}}
   nodes.forEach((n,i)=>{if(ids[i])n.mid=ids[i];});
   for(const [slot,left,right,t] of [[7,5,0,1],[2,1,3,0],[4,3,5,0],[6,5,0,0]])if(ids[slot]&&ids[left]&&ids[right])nodes[slot].birth=[ids[left],ids[right],t];
   const secondary=new Map([[7,0],[2,1],[4,2],[6,3]]);
@@ -2068,6 +2079,13 @@ function lerpGeometry(a,b,p,mode,rot){
     }else if(mode==='shape'&&rectShapeMatches(a)&&rectShapeMatches(b)){
       const x=a.shapeRect,y=b.shapeRect,w=lerp(x.w,y.w,p),h=lerp(x.h,y.h,p),rmax=Math.min(w,h)/2;
       o.shapeRect={w,h,r:x.r.map((v,i)=>lerp(v*Math.min(x.w,x.h)/2,y.r[i]*Math.min(y.w,y.h)/2,p)/(rmax||1)),ids:Array.from({length:8},(_,i)=>x.ids?.[i]||y.ids?.[i]||null)};
+      if(x.ellipse||y.ellipse){
+        o.shapeRect.ellipse=x.r.map((_,i)=>{
+          if(!x.ellipse?.[i]&&!y.ellipse?.[i])return null;
+          const u=rectRadii(x,i),v=rectRadii(y,i);
+          return [2*lerp(u[0],v[0],p)/w,2*lerp(u[1],v[1],p)/h];
+        });
+      }
       if(x.aspect||y.aspect)o.shapeRect.aspect=Math.abs(o.t.sx/o.t.sy)||1;
       o.contours=[rectShapeContour(o.shapeRect)];
     }else if(mode==='shape'){
@@ -3887,7 +3905,7 @@ return { intersections, fromOnionskynNodes, split, evalC, splitAtParameters, spl
 root.FCCore = {
   KroganBezier, kroganSimplifyContour,
   uid, clamp, lerp, clone, nz, hexToRgb, rgbToHex, lerpHex, rgba,
-  newT, matOf, mmul, minv, mapply, decompose, node, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
+  newT, matOf, mmul, minv, mapply, decompose, node, rectRadii, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
   starDefaults, starContour, addStarTip, arrowContour, arrowOffset, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
   groupEntries, drawUnits, maskedDraw, groupAlpha, lerpAngleTween, tweenPairs, shapeTweenIssues, ease, bezierEase, morphContours, evalLayerObjs, evalDoc, kfIndexAt, kfAt, kfFor, sortKfs, ensureEditable, insertKeyframe, insertFrames, removeFrames,
   beginRenderEval, endRenderEval,

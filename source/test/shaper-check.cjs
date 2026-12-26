@@ -2,6 +2,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 (async()=>{let h=fs.readFileSync(path.join(__dirname,'../dist/oskyn.html'),'utf8'),at=h.lastIndexOf('})();\n</script>');h=h.slice(0,at)+'window.T={C,S,H,SHAPER,finishShape,setTool,refreshAll,shapeKind,shapeToggle,shapeReset,shapeRectContour,shapeRectHandles,shapeRectDown,shapeRectMove,shapeRectEnd,shapeCornerSet,shapeRemember,arcSelection,starSelection,commit,undo,redo,newOpenProject,saveProject:saveProjectFile,buildPlayer,renderFrameCanvas,loadDoc,shapeRectData,switchProject,projectSession,w2s};\n'+h.slice(at);const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{const context=await b.newContext({viewport:{width:1440,height:1000}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('https://shaper.test/',r=>r.fulfill({contentType:'text/html',body:h}));await p.goto('https://shaper.test/');await p.locator('#mFoot .primary').click();assert.deepEqual(errors,[]);await p.evaluate(()=>{T.S.view={z:1,px:100,py:100};T.S.autoFit=false;T.finishShape({type:'rect',start:{x:100,y:100},cur:{x:400,y:260},shift:false});T.setTool('rect');T.refreshAll();});assert.equal(await p.locator('#shapeToolbar').getAttribute('aria-pressed'),'false');await p.locator('#shapeEdit').click();assert.equal(await p.locator('#shapeToolbar').getAttribute('aria-pressed'),'true');
 await p.evaluate(()=>{window.rect=T.S.doc.layers[0].kfs[0].objs[0];window.id=rect.id;window.before=JSON.stringify(T.S.doc);window.historyBefore=T.H.stack.length;});
 const hoverStage=await p.locator('#stage').boundingBox(),hoverHandle=await p.evaluate(()=>T.shapeRectHandles({o:T.S.doc.layers[0].kfs[0].objs[0],lid:T.S.layerId,id})[1].p);await p.mouse.move(hoverStage.x+hoverHandle[0],hoverStage.y+hoverHandle[1]);await p.waitForTimeout(30);assert.equal(await p.evaluate(()=>T.SHAPER.hover),1);
+const diamond=await p.evaluate(()=>T.shapeRectHandles({o:rect})[5].p);
+await p.keyboard.down('Alt');
+await p.mouse.move(hoverStage.x+diamond[0],hoverStage.y+diamond[1]);
+await p.mouse.down();await p.mouse.move(hoverStage.x+diamond[0]-150,hoverStage.y+diamond[1]+24,{steps:8});await p.mouse.up();
+await p.keyboard.up('Alt');
+const arch=await p.evaluate(()=>{
+ const {C,S}=T,b=C.clone(S.doc.layers[0].kfs[0].objs[0]),a=C.clone(b),l=C.mkLayer('Arch');
+ a.shapeRect.r.fill(0);delete a.shapeRect.ellipse;a.contours=[C.rectShapeContour(a.shapeRect)];
+ l.kfs=[C.mkKf(0,[a]),C.mkKf(10,[b])];l.kfs[0].tween='shape';
+ const mid=C.evalLayerObjs(l,5)[0];
+ return [0,1,2,3].map(i=>C.rectRadii(b.shapeRect,i)).concat([C.rectRadii(mid.shapeRect,0),T.shapeKind(mid)]);
+});
+assert.deepEqual(arch,[[150,24],[150,24],[0,0],[0,0],[75,12],'rect']);
+await p.evaluate(()=>T.undo());
 await p.evaluate(()=>{const o=T.S.doc.layers[0].kfs[0].objs[0],h=T.shapeRectHandles({o,lid:T.S.layerId,id})[1],p={sx:h.p[0],sy:h.p[1],w:{x:h.p[0]-100,y:h.p[1]-100}};T.shapeRectDown({button:0},p);T.shapeRectMove({...p,w:{x:p.w.x-30,y:p.w.y}},{});T.shapeRectEnd(true);});assert.deepEqual(await p.evaluate(()=>T.S.doc),await p.evaluate(()=>JSON.parse(before)));assert.equal(await p.evaluate(()=>T.H.stack.length),await p.evaluate(()=>historyBefore));
 for(const [mods,indices] of [[{},[0,1,2,3]],[{shiftKey:true},[1]],[{altKey:true},[0,1]],[{ctrlKey:true},[1,2]],[{ctrlKey:true,shiftKey:true},[1,3]]]){
  const result=await p.evaluate(({mods})=>{const one={o:T.S.doc.layers[0].kfs[0].objs[0],lid:T.S.layerId,id},h=T.shapeRectHandles(one)[1];const start={sx:h.p[0],sy:h.p[1],w:{x:h.p[0]-100,y:h.p[1]-100}};T.shapeRectDown({button:0,...mods},start);T.shapeRectMove({...start,w:{x:start.w.x-40,y:start.w.y}},mods);T.shapeRectEnd(false);return T.S.doc.layers[0].kfs[0].objs[0].shapeRect.r;},{mods});assert.deepEqual(result.map((v,i)=>v>0?i:null).filter(v=>v!==null),indices);await p.evaluate(()=>T.undo());assert.deepEqual(await p.evaluate(()=>T.S.doc),await p.evaluate(()=>JSON.parse(before)));
