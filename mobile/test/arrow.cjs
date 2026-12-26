@@ -90,21 +90,48 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    k.objs=[10,210].map(x=>C.mkPath([C.rectContour(20,20)],{}, {x,y:50}));
    const next=structuredClone(k);next.f=10;next.objs[1].t.x+=100;k.tween='motion';l.kfs.push(next);
    S.doc.layers.push(l);C.setSkeletonScope(S.doc.layers);
+   const arrow=S.doc.layers[0].kfs[0].objs[0];
+   Object.assign(arrow.t,{x:110,y:-30,r:0,sx:1,sy:1});
+   arrow.arrow.length=160;arrow.contours=[C.arrowContour(arrow.arrow)];
    S.view={px:60,py:260,z:1};S.autoFit=false;
  });
  const stage=await p.locator('#stage').boundingBox();
- for(const [key,x] of [['tail',70],['tip',270]]){
+ for(const [key,x,y] of [['tail',70,310],['tip',260,300]]){
    await p.locator('#arrowEdit')[mobile?'tap':'click']();await btn('Attach '+key)[mobile?'tap':'click']();
-   if(mobile)await p.touchscreen.tap(stage.x+x,stage.y+310);
-   else await p.mouse.click(stage.x+x,stage.y+310);
+   if(mobile)await p.touchscreen.tap(stage.x+x,stage.y+y);
+   else await p.mouse.click(stage.x+x,stage.y+y);
    await p.waitForTimeout(150);assert((await read())[key],key);
  }
  await p.evaluate(()=>{
    const {C,S}=M,o=M.singleSel().o;
+   if(o.arrow.tip.ni!==0||o.arrow.tail.ni!=null)throw Error('node / pivot');
    for(const f of [0,5,10]){
      const a=C.evalDoc(S.doc,f)[0].objs[0];
-     if(Math.abs(a.arrow.length-(200+10*f))>.01||a.arrow.width!==o.arrow.width)throw Error('attachment '+f+' '+a.arrow.length);
+     if(Math.abs(a.arrow.length-(160+10*f))>.01||Math.abs(a.t.x-110-5*f)>.01||Math.abs(a.t.y+30)>.01||a.arrow.width!==o.arrow.width)throw Error('attachment '+f+' '+a.arrow.length);
    }
+ });
+ await p.evaluate(()=>M.setTool('arrow'));
+ const dragEnd=async(x,y,dx,dy)=>{
+   if(mobile)await swipe(stage.x+x,stage.y+y,dx,dy);
+   else{await p.mouse.move(stage.x+x,stage.y+y);await p.mouse.down();await p.mouse.move(stage.x+x+dx,stage.y+y+dy,{steps:4});await p.mouse.up();}
+ };
+ await dragEnd(250,230,20,10);
+ assert.deepEqual((await read()).tip.offset.map(Math.round),[10,-60]);
+ await dragEnd(270,240,-10,60);
+ assert.deepEqual((await read()).tip.offset,[0,0]);
+ await dragEnd(90,230,15,0);
+ assert.deepEqual((await read()).tail.offset.map(Math.round),[35,-80]);
+ await p.evaluate(()=>{
+   const {C,S}=M,doc=structuredClone(S.doc),target=doc.layers[1].kfs[0].objs[0];
+   Object.assign(target.t,{r:90,sx:2,sy:3});target.pivot=[5,0];
+   function check(x,y){
+     const o=C.evalDoc(doc,0)[0].objs[0],r=o.t.r*Math.PI/180,d=o.arrow.length*o.t.sx/2;
+     if(Math.hypot(o.t.x-d*Math.cos(r)-x,o.t.y-d*Math.sin(r)-y)>.01)throw Error('wrong tail');
+   }
+   check(90,95);
+   const a=doc.layers[0].kfs[0].objs[0].arrow;
+   delete a.tail.offset;delete a.tip.offset;check(10,60);
+   C.setSkeletonScope(S.doc.layers);
  });
  assert.deepEqual(errors,[]);console.log('PASS arrow',mobile);await p.close();
  }

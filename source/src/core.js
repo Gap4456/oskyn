@@ -650,6 +650,11 @@ function arrowContour(a){
   }
   return {closed:true,nodes:[...side(-1),...tip(line[steps],spine.at(-1)),...side(1).reverse(),...(a.double?tip(line[0],spine[0]):[])]};
 }
+// Store the gap in the target's rotating axes, independent of its scale.
+function arrowOffset(t,x,y,inverse=false){
+  const angle=t.r*PI/180*(inverse?-1:1),c=Math.cos(angle),s=Math.sin(angle);
+  return [x*c-y*s,x*s+y*c];
+}
 function followArrows(objs,layer,t,scope){
   if(!objs.some(o=>o.arrow?.tail||o.arrow?.tip))return objs;
   return objs.map(o=>{
@@ -662,11 +667,15 @@ function followArrows(objs,layer,t,scope){
       const target=items.find(v=>v.id===ref.id);if(!target)return fallback;
       const n=target.contours?.[ref.ci]?.nodes?.[ref.ni];
       const p=n?[n.x,n.y]:target.pivot||ref.local;
-      return mapply(matOf(target.t),...p);
+      const anchor=mapply(matOf(target.t),...p);
+      if(!ref.offset)return anchor;
+      const [dx,dy]=arrowOffset(target.t,...ref.offset);
+      return [anchor[0]+dx,anchor[1]+dy];
     }
     const [x,y]=endpoint(a.tail,-1),[u,v]=endpoint(a.tip,1);
-    const arrow={...a,length:Math.max(.01,Math.hypot(u-x,v-y))};
-    return {...o,arrow,contours:[arrowContour(arrow)],t:{x:(x+u)/2,y:(y+v)/2,r:Math.atan2(v-y,u-x)*180/PI,sx:1,sy:1}};
+    const sx=o.t.sx||1;
+    const arrow={...a,length:Math.max(.01,Math.hypot(u-x,v-y)/Math.abs(sx))};
+    return {...o,arrow,contours:[arrowContour(arrow)],t:{...o.t,x:(x+u)/2,y:(y+v)/2,r:Math.atan2(v-y,u-x)*180/PI+(sx<0?180:0)}};
   });
 }
 
@@ -2016,6 +2025,12 @@ function lerpGeometry(a,b,p,mode,rot){
   }
   if(a.arrow&&b.arrow&&a.arrow.mode===b.arrow.mode){
     o.arrow={...a.arrow};
+    for(const end of ['tail','tip']){
+      const l=a.arrow[end],r=b.arrow[end];
+      if(l&&r&&l.id===r.id&&l.layer===r.layer&&l.ci===r.ci&&l.ni===r.ni&&(l.offset||r.offset)){
+        o.arrow[end]={...l,offset:[0,1].map(i=>lerp(l.offset?.[i]??0,r.offset?.[i]??0,p))};
+      }
+    }
     for(const k of ['length','shaft','width','head','bend','taper','inset','turns'])o.arrow[k]=lerp(a.arrow[k],b.arrow[k],p);
     o.contours=[arrowContour(o.arrow)];lerpPaint(o,a,b,p);return o;
   }
@@ -3863,7 +3878,7 @@ root.FCCore = {
   KroganBezier, kroganSimplifyContour,
   uid, clamp, lerp, clone, nz, hexToRgb, rgbToHex, lerpHex, rgba,
   newT, matOf, mmul, minv, mapply, decompose, node, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
-  starDefaults, starContour, addStarTip, arrowContour, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
+  starDefaults, starContour, addStarTip, arrowContour, arrowOffset, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
   groupEntries, drawUnits, maskedDraw, groupAlpha, lerpAngleTween, tweenPairs, shapeTweenIssues, ease, bezierEase, morphContours, evalLayerObjs, evalDoc, kfIndexAt, kfAt, kfFor, sortKfs, ensureEditable, insertKeyframe, insertFrames, removeFrames,
   beginRenderEval, endRenderEval,
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,

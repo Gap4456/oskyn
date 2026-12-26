@@ -125,7 +125,7 @@ function openArrowPanel(one){
     for(const b of opts.children){
       const k=b.dataset.k;
       b.disabled=arrowDisabled(a,k);
-      const lit=enabled.has(k)&&!b.disabled&&k===(S.drag?.h?.k||arrowPanel.hover);
+      const lit=(enabled.has(k)||!!a[k]&&['tail','tip'].includes(k))&&!b.disabled&&k===(S.drag?.h?.k||arrowPanel.hover);
       if(lit&&!b.classList.contains('handle-lit')){
         b.scrollIntoView({block:'nearest',inline:'nearest'});
       }
@@ -171,7 +171,30 @@ function stageArrowHandles(one){
   }
   return handles;
 }
+function arrowEndPoint(o,a,end){
+  return mapply(matOf(o.t),(end==='tip'?1:-1)*a.length/2,0);
+}
 function arrowControls(one){
+  const handles=[];
+  const {arrow:a}=one.o;
+  if(!arrowPick&&(arrowPanel||S.tool==='arrow'||document.body.classList.contains('oskyn-mobile'))){
+    for(const k of ['tip','tail']){
+      const ref=a[k];if(!ref)continue;
+      const target=findEval(ref.layer,ref.id);if(!target)continue;
+      const point=arrowEndPoint(one.o,a,k),gap=C.arrowOffset(target.t,...(ref.offset||[0,0]));
+      const origin=[point[0]-gap[0],point[1]-gap[1]];
+      handles.push({k,offset:true,point,origin,target:target.t,p:w2s(...point),anchor:w2s(...origin)});
+    }
+  }
+  for(const h of arrowShapeHandles(one)){
+    if(handles.some(q=>q.offset&&Math.hypot(q.p[0]-h.p[0],q.p[1]-h.p[1])<18)){
+      h.anchor=h.p;h.p=[h.p[0],h.p[1]-21];
+    }
+    handles.push(h);
+  }
+  return handles;
+}
+function arrowShapeHandles(one){
   if(arrowPanel)return stageArrowHandles(one);
   if(!document.body.classList.contains('oskyn-mobile'))return [];
   const {arrow:a,t}=one.o;
@@ -194,14 +217,17 @@ function arrowDraw(ctx){
   ctx.save();ctx.fillStyle='white';ctx.strokeStyle=CSSV.accent;ctx.lineWidth=2;
   const handles=arrowControls(one);
   for(const h of handles){
-    if(h.anchor){ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();}
-    ctx.fillStyle=arrowPanel&&(arrowPanel.hover===h.k||S.drag?.h?.k===h.k)?'#ffdf48':'white';
-    ctx.beginPath();ctx.arc(...h.p,arrowPanel?6:5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(h.offset){
+      ctx.save();ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();
+      ctx.setLineDash([]);ctx.beginPath();ctx.arc(...h.anchor,4,0,Math.PI*2);ctx.stroke();ctx.restore();
+    }else if(h.anchor){ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();}
+    ctx.fillStyle=arrowPanel&&(arrowPanel.hover===h.k||S.drag?.h?.k===h.k)?'#ffdf48':h.offset?'#69f4de':'white';
+    ctx.beginPath();ctx.arc(...h.p,h.offset?7:arrowPanel?6:5,0,Math.PI*2);ctx.fill();ctx.stroke();
   }
   if(arrowPanel){
     const h=handles.find(h=>h.k===(S.drag?.h?.k||arrowPanel.hover));
     if(h){
-      const label=arrowLabels[h.k]+' · '+Number(one.o.arrow[h.k].toFixed(2))+(h.k==='turns'?' ↔':'');
+      const label=h.offset?(h.k==='tip'?'Tip':'Tail')+' offset · '+Math.hypot(...(one.o.arrow[h.k].offset||[0,0])).toFixed(1):arrowLabels[h.k]+' · '+Number(one.o.arrow[h.k].toFixed(2))+(h.k==='turns'?' ↔':'');
       ctx.font='bold 13px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
       const w=ctx.measureText(label).width+16,x=clamp(h.p[0]-w/2,2,stageW-w-2),y=h.p[1]<40?h.p[1]+14:h.p[1]-38;
       ctx.fillStyle='#171932';ctx.fillRect(x,y,w,24);ctx.fillStyle='white';ctx.fillText(label,x+8,y+12);
@@ -226,7 +252,12 @@ function arrowDown(p){
     const list=arrowTargets(one),dist=q=>Math.hypot(q.xy[0]-p.sx,q.xy[1]-p.sy);
     let target=list.filter(q=>dist(q)<15).sort((a,b)=>dist(a)-dist(b))[0];
     if(!target)target=list.reverse().find(q=>q.ref.ci==null&&hitObj(q.o,p.w.x,p.w.y,4/S.view.z,hctx));
-    if(target){const {a,end}=arrowPick;arrowPick=null;a[end]=target.ref;arrowSave(one,a);}
+    if(target){
+      const {a,end}=arrowPick;arrowPick=null;
+      const [x,y]=arrowEndPoint(one.o,a,end),[ax,ay]=mapply(matOf(target.o.t),...target.ref.local);
+      a[end]={...target.ref,offset:C.arrowOffset(target.o.t,x-ax,y-ay,true)};
+      arrowSave(one,a);
+    }
     return true;
   }
   const h=arrowControls(one).find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
@@ -243,7 +274,11 @@ function arrowDrag(d,w){
   }
   const [dx,dy]=mapply([...d.inv.slice(0,4),0,0],w.x-d.start.x,w.y-d.start.y);
   const a=d.o.arrow={...d.base},k=h.k;
-  if(h.dir){
+  if(h.offset){
+    const x=h.point[0]+w.x-d.start.x-h.origin[0],y=h.point[1]+w.y-d.start.y-h.origin[1];
+    a[k]={...a[k],offset:Math.hypot(x,y)*S.view.z<6?[0,0]:C.arrowOffset(h.target,x,y,true)};
+    d.o.t=clone(one.o.t);
+  }else if(h.dir){
     const value=a[k]+(dx*h.dir[0]+dy*h.dir[1])*h.gain;
     a[k]=k==='turns'?clamp(d.base.turns+(w.x-d.start.x)*S.view.z/100,.5,4):
       k==='bend'?(a.mode==='Spiral'?spiralBend(d.base,value):value):
@@ -665,7 +700,7 @@ function onMove(e) {
   const p = stagePt(e);
   if(arrowPanel&&!S.drag){
     const sel=arrowSelection();
-    const h=sel&&stageArrowHandles(sel).find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
+    const h=sel&&arrowControls(sel).find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9);
     if(arrowPanel.hover!==h?.k){arrowPanel.hover=h?.k;invalidate();}
     stage.style.cursor=h?'grab':'default';return;
   }
