@@ -174,10 +174,23 @@ function stageArrowHandles(one){
 function arrowEndPoint(o,a,end){
   return mapply(matOf(o.t),(end==='tip'?1:-1)*a.length/2,0);
 }
+function desktopArrowEnds(one){
+  if(arrowPanel||arrowPick||document.body.classList.contains('oskyn-mobile'))return [];
+  const o=one.o,a=o.arrow,ends=[];
+  const tail=arrowEndPoint(o,a,'tail'),tip=arrowEndPoint(o,a,'tip');
+  const angle=Math.atan2(tip[1]-tail[1],tip[0]-tail[0]);
+  for(const k of ['tail','tip']){
+    if(a[k])continue;
+    const sign=k==='tip'?1:-1,point=sign===1?tip:tail,p=w2s(...point);
+    p[0]+=sign*11*Math.cos(angle);p[1]+=sign*11*Math.sin(angle);
+    ends.push({k,p,point,fixed:sign===1?tail:tip,endpoint:true});
+  }
+  return ends;
+}
 function arrowControls(one){
   const handles=[];
   const {arrow:a}=one.o;
-  if(!arrowPick&&(arrowPanel||S.tool==='arrow'||document.body.classList.contains('oskyn-mobile'))){
+  if(!arrowPick){
     for(const k of ['tip','tail']){
       const ref=a[k];if(!ref)continue;
       const target=findEval(ref.layer,ref.id);if(!target)continue;
@@ -192,7 +205,7 @@ function arrowControls(one){
     }
     handles.push(h);
   }
-  return handles;
+  return handles.concat(desktopArrowEnds(one));
 }
 function arrowShapeHandles(one){
   if(arrowPanel)return stageArrowHandles(one);
@@ -212,11 +225,21 @@ function arrowDraw(ctx){
   if(arrowPick&&one.id!==arrowPick.one.id)arrowPick=null;
   const r=stage.getBoundingClientRect(),[x,y]=w2s(one.o.t.x,one.o.t.y);
   arrowButton.textContent=arrowPick?'Cancel · Pick '+arrowPick.end+' target':'➜ Edit';
-  arrowButton.style.left=clamp(r.left+x-35,r.left+4,r.right-arrowButton.offsetWidth-4)+'px';
+  if(document.body.classList.contains('oskyn-mobile')){
+    arrowButton.style.left=clamp(r.left+x-35,r.left+4,r.right-arrowButton.offsetWidth-4)+'px';
   arrowButton.style.top=(arrowPick?r.top+60:clamp(r.top+y-92,r.top+58,r.bottom-60))+'px';
+  }else{
+    arrowButton.style.minWidth='104px';
+    arrowButton.style.left=(r.left+(r.width-arrowButton.offsetWidth)/2)+'px';
+    arrowButton.style.top=(Math.min(r.bottom,$('#tl').getBoundingClientRect().top)-arrowButton.offsetHeight-3)+'px';
+    arrowButton.style.borderRadius='14px 14px 2px 2px';
+  }
   ctx.save();ctx.fillStyle='white';ctx.strokeStyle=CSSV.accent;ctx.lineWidth=2;
   const handles=arrowControls(one);
+  const cursor=S.cursorW&&w2s(S.cursorW.x,S.cursorW.y);
+  const showEnds=S.drag?.h?.endpoint||cursor&&handles.some(h=>Math.hypot(h.p[0]-cursor[0],h.p[1]-cursor[1])<36);
   for(const h of handles){
+    if(h.endpoint&&!showEnds)continue;
     if(h.offset){
       ctx.save();ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(...h.anchor);ctx.lineTo(...h.p);ctx.stroke();
       ctx.setLineDash([]);ctx.beginPath();ctx.arc(...h.anchor,4,0,Math.PI*2);ctx.stroke();ctx.restore();
@@ -274,7 +297,14 @@ function arrowDrag(d,w){
   }
   const [dx,dy]=mapply([...d.inv.slice(0,4),0,0],w.x-d.start.x,w.y-d.start.y);
   const a=d.o.arrow={...d.base},k=h.k;
-  if(h.offset){
+  if(h.endpoint){
+    const sign=k==='tip'?1:-1,x=h.point[0]+w.x-d.start.x,y=h.point[1]+w.y-d.start.y;
+    const vx=(x-h.fixed[0])*sign,vy=(y-h.fixed[1])*sign,len=Math.hypot(vx,vy);
+    if(len*S.view.z<3)return;
+    const sx=one.o.t.sx||1;
+    a.length=len/Math.abs(sx);
+    d.o.t={...one.o.t,x:(x+h.fixed[0])/2,y:(y+h.fixed[1])/2,r:Math.atan2(vy,vx)*180/Math.PI+(sx<0?180:0)};
+  }else if(h.offset){
     const x=h.point[0]+w.x-d.start.x-h.origin[0],y=h.point[1]+w.y-d.start.y-h.origin[1];
     a[k]={...a[k],offset:Math.hypot(x,y)*S.view.z<6?[0,0]:C.arrowOffset(h.target,x,y,true)};
     d.o.t=clone(one.o.t);
@@ -744,6 +774,14 @@ function onMove(e) {
     if (dr.type === 'pencil') dr.pts.push(p.w); else if (dr.type === 'brush' || dr.type === 'fluid') dr.pts.push(brushPt(p.w, e)); else { dr.cur = ['rect','line'].includes(dr.type)?gridPoint(p.w):p.w; dr.shift = e.shiftKey; dr.alt = e.altKey || e.ctrlKey || e.metaKey; }
     invalidate(); return;
   }
+  if(['select','arrow'].includes(S.tool)&&!arrowPick&&!S.space){
+    const one=arrowSelection();
+    if(one){
+      invalidate();
+      if(desktopArrowEnds(one).some(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<9)){stage.style.cursor='grab';return;}
+      if(S.tool==='arrow')stage.style.cursor='crosshair';
+    }
+  }
   if (S.bone) invalidate();
   if (S.pen) { penMove(p.w); return; }
   if (S.tool === 'gradient' && !S.space) { stage.style.cursor = 'crosshair'; }
@@ -1133,6 +1171,7 @@ function xformDrag(w, e) {
     if (Math.abs(sy) < 0.001) sy = sy < 0 ? -0.001 : 0.001;
     const A = mapply(d.M0, ax, ay), r = t0.r * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
     o.t.sx = sx; o.t.sy = sy;
+    resizeShapeCorners(o);
     o.t.x = A[0] - (c * sx * ax - s * sy * ay);
     o.t.y = A[1] - (s * sx * ax + c * sy * ay);
   }

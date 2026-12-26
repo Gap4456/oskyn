@@ -575,6 +575,12 @@ function ellipseContour(rx, ry) {
 // A plain rectangle stores four corners. Extra endpoints exist only where
 // an actual rounded corner needs a cubic arc; expanded form is evaluation-only.
 function rectShapeContour(shape,expanded=false){
+  // Construct circular corners in displayed proportions, then return to local space.
+  if(Number.isFinite(shape.aspect)&&shape.aspect>0&&shape.aspect!==1){
+    const c=rectShapeContour({...shape,aspect:1,w:shape.w*shape.aspect},expanded);
+    for(const n of c.nodes){n.x/=shape.aspect;n.ix/=shape.aspect;n.ox/=shape.aspect;}
+    return c;
+  }
   const {w,h}=shape,x=w/2,y=h/2,r=shape.r.map(v=>clamp(v,0,1)*Math.min(w,h)/2),k=.5522847498307936;
   const points=[[-x+r[0],-y],[x-r[1],-y],[x,-y+r[1]],[x,y-r[2]],[x-r[2],y],[-x+r[3],y],[-x,y-r[3]],[-x,-y+r[0]]],nodes=points.map(p=>node(...p)),ids=shape.ids||[];
   for(const [a,b,dx,dy,corner] of [[1,2,1,1,1],[3,4,-1,1,2],[5,6,-1,-1,3],[7,0,1,-1,0]]){const v=r[corner]*k;if(a===1||a===5){nodes[a].ox=dx*v||0;nodes[b].iy=-dy*v||0;}else{nodes[a].oy=dy*v||0;nodes[b].ix=-dx*v||0;}}
@@ -2056,9 +2062,13 @@ function lerpGeometry(a,b,p,mode,rot){
   if (a.kind === 'path' && b.kind === 'path') {
     lerpPaint(o, a, b, p);
     if(o.skin)o.contours=o.skin.base;
-    else if(mode==='shape'&&rectShapeMatches(a)&&rectShapeMatches(b)){
+    else if(mode!=='shape'&&(a.shapeRect?.aspect||b.shapeRect?.aspect)&&rectShapeMatches(a)){
+      o.shapeRect={...a.shapeRect,aspect:Math.abs(o.t.sx/o.t.sy)||1};
+      o.contours=[rectShapeContour(o.shapeRect)];
+    }else if(mode==='shape'&&rectShapeMatches(a)&&rectShapeMatches(b)){
       const x=a.shapeRect,y=b.shapeRect,w=lerp(x.w,y.w,p),h=lerp(x.h,y.h,p),rmax=Math.min(w,h)/2;
       o.shapeRect={w,h,r:x.r.map((v,i)=>lerp(v*Math.min(x.w,x.h)/2,y.r[i]*Math.min(y.w,y.h)/2,p)/(rmax||1)),ids:Array.from({length:8},(_,i)=>x.ids?.[i]||y.ids?.[i]||null)};
+      if(x.aspect||y.aspect)o.shapeRect.aspect=Math.abs(o.t.sx/o.t.sy)||1;
       o.contours=[rectShapeContour(o.shapeRect)];
     }else if(mode==='shape'){
       const m=morphContours(a.contours,b.contours,p);if(m)o.contours=m;

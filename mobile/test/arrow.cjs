@@ -7,7 +7,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.setDefaultTimeout(8000);
  const html=fs.readFileSync(__dirname+(mobile?'/../index.html':'/../../index.html'),'utf8'),i=html.lastIndexOf('\n})();');
  await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
- await p.setContent(html.slice(0,i)+'\nwindow.M={arrowControls,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
+ await p.setContent(html.slice(0,i)+'\nwindow.M={arrowEndPoint,arrowControls,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
  await p.locator('#mFoot .primary').click();
  await p.evaluate(()=>{M.loadDoc(M.C.mkDoc());M.setTool('star')});
  const c=await p.context().newCDPSession(p);
@@ -85,6 +85,32 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  if(!mobile)assert.equal((await read()).bend,spiral.bend);
  await mode('Curved','Curved');assert(await btn('Turns').isDisabled());await btn('Double head')[mobile?'tap':'click']();await btn('Done')[mobile?'tap':'click']();
  assert.equal((await read()).mode,'Curved');assert((await read()).double);
+ if(!mobile){
+   const stage=await p.locator('#stage').boundingBox();
+   const edit=await p.locator('#arrowEdit').boundingBox();
+   assert(Math.abs(edit.y+edit.height-stage.y-stage.height)<6);
+   for(const form of ['Curved','Straight','Spiral']){
+     await p.evaluate(form=>{
+       const {S,C}=M,o=S.doc.layers[0].kfs[0].objs[0];
+       Object.assign(o.t,{x:200,y:210,r:0,sx:1,sy:1});
+       Object.assign(o.arrow,{mode:form,length:160,bend:-35,head:35});
+       o.contours=[C.arrowContour(o.arrow)];S.view={px:60,py:40,z:1};S.autoFit=false;M.setTool('select');
+     },form);
+     for(const k of ['tip','tail']){
+       const state=()=>p.evaluate(k=>{
+         const one=M.singleSel(),o=one.o;
+         return {fixed:M.arrowEndPoint(o,o.arrow,k==='tip'?'tail':'tip'),handle:M.arrowControls(one).find(h=>h.k===k).p,a:o.arrow};
+       },k);
+       const before=await state(),[x,y]=before.handle;
+       await p.mouse.move(stage.x+x,stage.y+y);await p.mouse.down();
+       await p.mouse.move(stage.x+x+(k==='tip'?40:-40),stage.y+y+25,{steps:4});await p.mouse.up();
+       const after=await state();
+       assert(after.a.length>before.a.length,form+k);
+       assert.equal(after.a.head,before.a.head);
+       assert(after.fixed.every((v,i)=>Math.abs(v-before.fixed[i])<.001));
+     }
+   }
+ }
  await p.evaluate(()=>{
    const {C,S}=M,o=M.singleSel().o,l=C.mkLayer('targets'),k=l.kfs[0];
    k.objs=[10,210].map(x=>C.mkPath([C.rectContour(20,20)],{}, {x,y:50}));

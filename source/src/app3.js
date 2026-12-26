@@ -1501,6 +1501,7 @@ function bindProps() {
       if (field === 'tw' && lb.x1 - lb.x0 > 1e-6 && val > 0) o.t.sx = (o.t.sx < 0 ? -1 : 1) * val / (lb.x1 - lb.x0);
       if (field === 'th' && lb.y1 - lb.y0 > 1e-6 && val > 0) o.t.sy = (o.t.sy < 0 ? -1 : 1) * val / (lb.y1 - lb.y0);
       if (field === 'tr') o.t.r = val;
+      if(field==='tw'||field==='th')resizeShapeCorners(o);
       const r = o.t.r * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
       o.t.x = Cw[0] - (c * o.t.sx * cx - s * o.t.sy * cy);
       o.t.y = Cw[1] - (s * o.t.sx * cx + c * o.t.sy * cy);

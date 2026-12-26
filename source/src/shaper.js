@@ -8,6 +8,13 @@ function shapeRectIds(o){
   const data=shapeRectData(o),ids=Array.from({length:8},(_,i)=>data.ids?.[i]||null),slots=o.contours[0].nodes.length===8?[0,1,2,3,4,5,6,7]:shapeRectSlots(data);
   o.contours[0].nodes.forEach((n,i)=>{if(n.mid)ids[slots[i]]=n.mid;});return ids;
 }
+function resizeShapeCorners(o){
+  if(shapeKind(o)!=='rect')return;
+  const a=shapeRectData(o);
+  if(!a.r.some(Boolean))return;
+  o.shapeRect={...a,ids:shapeRectIds(o),aspect:Math.abs(o.t.sx/o.t.sy)||1};
+  shapeRectWrite(o);
+}
 function shapeRectWrite(o){o.contours=[shapeRectContour(o.shapeRect)];}
 function shapeRectPrepare(one){
   const layer=getLayer(one.lid),key=C.kfFor(layer,S.frame),start=key.objs.find(o=>o.id===one.id),ids=shapeRectIds(start).map(id=>id||uid()),queue=[{i:layer.kfs.indexOf(key),id:start.id}],seen=new Set();
@@ -112,7 +119,7 @@ const shapeStarSelection=starSelection;starSelection=function(forEdit=false){con
 // whether the special handles are displayed.
 const shapeArcFinish=arcFinish;arcFinish=function(p){const enabled=SHAPER.enabled.ellipse;SHAPER.enabled.ellipse=true;try{return shapeArcFinish(p);}finally{SHAPER.enabled.ellipse=enabled;shapeSync();}};
 function shapeRectHandles(one){
-  const a=shapeRectData(one.o),M=matOf(one.o.t),scale=Math.hypot(M[0],M[1])*S.view.z||1,offset=16/scale,max=Math.min(a.w,a.h)/2;
+  const a=shapeRectData(one.o),M=matOf(one.o.t),scale=Math.hypot(M[0],M[1])*S.view.z||1,offset=16/scale,max=Math.min(a.w,a.h/Math.abs(one.o.t.sx/one.o.t.sy||1))/2;
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy],i)=>{const r=a.r[i]*max;return {i,sx,sy,p:w2s(...mapply(M,sx*(a.w/2-r-offset),sy*a.h/2)),corner:w2s(...mapply(M,sx*a.w/2,sy*a.h/2))};});
 }
 function shapeCornerSet(index,e){if(e.shiftKey&&e.ctrlKey)return [index,(index+2)%4];if(e.shiftKey)return [index];if(e.altKey)return index<2?[0,1]:[2,3];if(e.ctrlKey)return [index,index===0?3:index===3?0:index===1?2:1];return [0,1,2,3];}
@@ -121,12 +128,12 @@ function shapeRectDown(e,p){
   const one=shapeRectSelection();if(!one||e.button!==0||S.space)return false;
   const handles=shapeRectHandles(one),hit=handles.find(h=>Math.hypot(h.p[0]-p.sx,h.p[1]-p.sy)<(window.matchMedia('(hover: none)').matches?18:11));if(!hit)return false;
   if(REC.armed){protest('Leave Record mode before rounding corners.');return true;}
-  const base=clone(one.o);base.shapeRect=clone(shapeRectData(one.o));
+  const base=clone(one.o);base.shapeRect=clone(shapeRectData(one.o));base.shapeRect.aspect=Math.abs(base.t.sx/base.t.sy)||1;
   S.drag={type:'shape-corner',lid:one.lid,id:one.id,start:p.w,base,handle:hit,inv:minv(matOf(one.o.t)),started:false,indices:shapeCornerSet(hit.i,e)};invalidate();return true;
 }
 function shapeRectMove(p,e){
   const d=S.drag;if(d?.type!=='shape-corner')return;
-  const a=d.base.shapeRect,from=mapply(d.inv,d.start.x,d.start.y),to=mapply(d.inv,p.w.x,p.w.y),delta=-d.handle.sx*(to[0]-from[0]),max=Math.min(a.w,a.h)/2;
+  const a=d.base.shapeRect,from=mapply(d.inv,d.start.x,d.start.y),to=mapply(d.inv,p.w.x,p.w.y),delta=-d.handle.sx*(to[0]-from[0]),max=Math.min(a.w,a.h/(a.aspect||1))/2;
   d.indices=shapeCornerSet(d.handle.i,e);const radii=a.r.map((v,i)=>d.indices.includes(i)?clamp(v+delta/(max||1),0,1):v);
   if(!d.started&&(Math.abs(delta)*S.view.z<2||radii.every((v,i)=>v===a.r[i]))){invalidate();return;}
   if(!d.started){d.rollback={doc:snap(),undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel)};pushUndo();C.ensureEditable(getLayer(d.lid),S.frame);a.ids=shapeRectPrepare({lid:d.lid,id:d.id});d.started=true;}
