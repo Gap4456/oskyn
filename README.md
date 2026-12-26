@@ -1,4 +1,6 @@
-# oskyn
+# oskyn 1.0.5
+
+[Download Oskyn Desktop 1.0.5 for Windows and Linux (x64)](https://github.com/Gap4456/oskyn/releases/tag/desktop-v1.0.5)
 
 A browser-based vector animation editor developed by Gap4456 from Dylan Papp's Onionskyn. Draw vectors, edit nodes, animate keyframes, use Bone IK and soft-body controls, work with bitmap masks, and export animations.
 
@@ -98,7 +100,7 @@ npx playwright install chromium
 npm test
 ```
 
-The build reproduces `index.html` and `oskyn.html` from source without changing the application version (`1.0.4`). Edit the source and rebuild rather than editing generated HTML alone.
+The build reproduces `index.html` and `oskyn.html` from source without changing the application version (`1.0.5`). Edit the source and rebuild rather than editing generated HTML alone.
 
 Ctrl-click an object with the Selection tool to remove it from or add it to the selection. Ctrl-drag retains rectangle selection; Ctrl-click empty space leaves the current selection intact. In Node Edit, selected groups use contrasting white/dark dashed bounds. These bounds are editor overlays and never appear in exports.
 

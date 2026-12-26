@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.5 — 2026-12-26
+
+- Added temporary keyframes for edits on held artwork, a visible pivot during keyboard adjustments, and new arrow and star controls.
 
 - Restored Group (Ctrl+G, Selection G and Align → Group) alongside shared-pivot multi-selection rotation. Groups support Selection resize/rotation and Ungroup with Undo; grouping requires one unlocked layer and excludes rig-bound/controller objects.
 
