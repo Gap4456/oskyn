@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: 24
       - run: bash desktop/portable/package.sh
-      - run: gh release upload desktop-v1.0.5 Oskyn-Linux-x64.tar.gz
+      - run: |
+          if gh release view desktop-v1.0.5 --json assets --jq ".assets[].name" | grep -q Linux; then exit 0; fi
+          mv Oskyn-Linux-x64.tar.gz Oskyn-1.0.5-Linux-x64.tar.gz
+          timeout 150 gh release upload desktop-v1.0.5 Oskyn-1.0.5-Linux-x64.tar.gz
         env:
           GH_TOKEN: ${{ github.token }}
