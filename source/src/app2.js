@@ -959,7 +959,7 @@ function textLightness([r,g,b]){
   return .2126*channel(r)+.7152*channel(g)+.0722*channel(b);
 }
 function newTextColour(w){
-  if(S.style.textAuto===false)return S.style.textColour;
+  if(S.style.textAuto===false)return S.style.fillOn ? S.style.fill : '#000000';
   const [x,y]=w2s(w.x,w.y);
   function ink(rgb){
     const l=textLightness(rgb);

@@ -29,6 +29,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  console.log(mobile,colours);
  assert.deepEqual(colours.map(c=>c[0]),['rgb(255, 255, 255)','rgb(20, 20, 20)','rgb(210, 210, 210)','rgb(255, 255, 255)','rgb(0, 0, 0)','rgb(0, 0, 0)']);
  assert.ok(colours.every(c=>c[1]==='bold'&&c[2].includes('Arial')));
+ const legacy=await p.evaluate(()=>{M.S.sel=[];M.refreshAll();document.querySelector("#tAuto").click();M.S.style.fill="#5544aa";M.S.style.fillOn=true;M.startTextEdit({x:80,y:80},null);const c=document.querySelector("#textEd").style.color;M.endTextEdit(false);document.querySelector("#tAuto").click();const l=M.S.doc.layers[0];M.S.sel=[{lid:l.id,id:l.kfs[0].objs[1].id}];M.refreshAll();return c;});
+ assert.equal(legacy,"rgb(85, 68, 170)");
  const manual=await p.evaluate(()=>{
    const input=document.querySelector('#tColour');
    input.value='#557733';input.dispatchEvent(new Event('input',{bubbles:true}));

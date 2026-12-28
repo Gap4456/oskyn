@@ -1269,7 +1269,7 @@ function refreshProps() {
   let tx = null;
   for (const s of sels) if (s.o.kind === 'text') { tx = s.o; break; }
   const tr0 = tx ? tx.runs[0] : null;
-  setVal($('#tColour'),textEd?.r0.c||tr0?.c||st.textColour||'#000000');
+  setVal($('#tColour'),textEd?.r0.c||tr0?.c||(st.fillOn?st.fill:'#000000'));
   $('#tAuto').checked=st.textAuto!==false;
   setVal($('#tFont'), tr0 ? tr0.font : st.font); setVal($('#tSize'), tr0 ? tr0.size : st.size);
   $('#tBold').checked = tr0 ? !!tr0.b : st.bold; $('#tItalic').checked = tr0 ? !!tr0.i : st.italic; setVal($('#tAlign'), tx ? tx.align || 'left' : st.align);
@@ -1619,11 +1619,11 @@ function bindProps() {
   on('#tColour','input',e=>{
     const c=e.target.value;
     $('#tAuto').checked=false;
-    textEdit({textColour:c,textAuto:false},{c});
+    textEdit({fill:c,fillOn:true,textAuto:false},{c});syncStyleUI();
   });
   on('#tAuto','change',e=>{
     S.style.textAuto=e.target.checked;
-    if(!e.target.checked)S.style.textColour=$('#tColour').value;
+    refreshProps();
   });
   on('#tFont', 'change', (e) => textEdit({ font: e.target.value }, { font: e.target.value }));
   on('#tSize', 'input', (e) => { const v = clamp(parseFloat(e.target.value) || 0, 1, 600); if (e.target.value) textEdit({ size: v }, { size: v }); });

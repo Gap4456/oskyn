@@ -5723,7 +5723,7 @@ setInterval(() => {
 
 const S = {
   doc: null, frame: 0, layerId: null, tool: 'select', sel: [], view: { z: 1, px: 0, py: 0 },
-  style: { font: 'Arial', size: 32, bold: true, textColour: '#000000', textAuto: true, italic: false, align: 'left', fill: '#89FF00', fillOn: false, fa: 1, stroke: '#1B2030', strokeOn: true, sa: 1, sw: 2, cap: 'round', join: 'round', dash: 'solid', radius: 0, smooth: 40, bsize: 14, esize: 20, bshape: 'round', bpress: true, bangle: 0, bcolor: '#3F5BFF', fb: { size: 12, stab: 25, smooth: 50, round: 100, angle: 0, taper: 25, vel: 0, press: 100, zoom: true, color: '#3F5BFF', alpha: 100, merge: true }, bmerge: true, bgap: 'small', ball: false, fillType: 'solid', gradEdit: true },
+  style: { font: 'Arial', size: 32, bold: true, textAuto: true, italic: false, align: 'left', fill: '#89FF00', fillOn: false, fa: 1, stroke: '#1B2030', strokeOn: true, sa: 1, sw: 2, cap: 'round', join: 'round', dash: 'solid', radius: 0, smooth: 40, bsize: 14, esize: 20, bshape: 'round', bpress: true, bangle: 0, bcolor: '#3F5BFF', fb: { size: 12, stab: 25, smooth: 50, round: 100, angle: 0, taper: 25, vel: 0, press: 100, zoom: true, color: '#3F5BFF', alpha: 100, merge: true }, bmerge: true, bgap: 'small', ball: false, fillType: 'solid', gradEdit: true },
   onion: { on: false, b: 1, a: 1, gradients:true, strength:1 }, playing: false, loop: true, pen: null, draw: null, drag: null, nodeSel: null,
   edit: [], space: false, clipboard: [], cursorW: { x: 0, y: 0 }, autoFit: true
 };
@@ -7777,7 +7777,7 @@ function textLightness([r,g,b]){
   return .2126*channel(r)+.7152*channel(g)+.0722*channel(b);
 }
 function newTextColour(w){
-  if(S.style.textAuto===false)return S.style.textColour;
+  if(S.style.textAuto===false)return S.style.fillOn ? S.style.fill : '#000000';
   const [x,y]=w2s(w.x,w.y);
   function ink(rgb){
     const l=textLightness(rgb);
@@ -14153,7 +14153,7 @@ function refreshProps() {
   let tx = null;
   for (const s of sels) if (s.o.kind === 'text') { tx = s.o; break; }
   const tr0 = tx ? tx.runs[0] : null;
-  setVal($('#tColour'),textEd?.r0.c||tr0?.c||st.textColour||'#000000');
+  setVal($('#tColour'),textEd?.r0.c||tr0?.c||(st.fillOn?st.fill:'#000000'));
   $('#tAuto').checked=st.textAuto!==false;
   setVal($('#tFont'), tr0 ? tr0.font : st.font); setVal($('#tSize'), tr0 ? tr0.size : st.size);
   $('#tBold').checked = tr0 ? !!tr0.b : st.bold; $('#tItalic').checked = tr0 ? !!tr0.i : st.italic; setVal($('#tAlign'), tx ? tx.align || 'left' : st.align);
@@ -14503,11 +14503,11 @@ function bindProps() {
   on('#tColour','input',e=>{
     const c=e.target.value;
     $('#tAuto').checked=false;
-    textEdit({textColour:c,textAuto:false},{c});
+    textEdit({fill:c,fillOn:true,textAuto:false},{c});syncStyleUI();
   });
   on('#tAuto','change',e=>{
     S.style.textAuto=e.target.checked;
-    if(!e.target.checked)S.style.textColour=$('#tColour').value;
+    refreshProps();
   });
   on('#tFont', 'change', (e) => textEdit({ font: e.target.value }, { font: e.target.value }));
   on('#tSize', 'input', (e) => { const v = clamp(parseFloat(e.target.value) || 0, 1, 600); if (e.target.value) textEdit({ size: v }, { size: v }); });
