@@ -162,6 +162,9 @@ body:is(.timeline-playing,:has(#prev.on)) :is(#starCountHUD,#arrowEdit,#gradient
 .gchk { white-space: nowrap; display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mut); }
 .row { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px; margin-bottom: 6px; }
 .row > span { color: var(--mut); font-size: 12px; }
+.row > .paintLabel { display: flex; align-items: center; gap: 5px; font-weight: 700; color: var(--fg); }
+.paintLabel::before { content: ""; flex: 0 0 12px; height: 12px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 3px; }
+.paintFill::before { background: currentColor; }
 .row .ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
 #attachRange label { grid-template-columns:auto minmax(0,1fr); }
@@ -752,11 +755,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <label><input id="smartBoth" type="checkbox"> Keep individual strokes</label>
       </div>
       <div class="mini" style="margin-bottom:8px"><button id="objConvert" title="Turn the selection into a reusable symbol (F8)">Convert to symbol</button><button id="objBitmap" title="Flatten the selection into a transparent PNG at its current size and position">To Bitmap</button></div>
-      <div class="row"><span>Fill</span><div class="ctl"><input type="checkbox" id="fillOn" aria-label="Fill on"><input type="color" id="fillC" aria-label="Fill colour"><input type="range" id="fillA" min="0" max="100" aria-label="Fill opacity"></div></div>
+      <div class="row"><span class="paintLabel paintFill">Fill</span><div class="ctl"><input type="checkbox" id="fillOn" aria-label="Fill on"><input type="color" id="fillC" aria-label="Fill colour"><input type="range" id="fillA" min="0" max="100" aria-label="Fill opacity"></div></div>
       <div class="row"><span>Fill type</span><div class="ctl"><select id="fillType" aria-label="Fill type"><option value="solid">Solid</option><option value="linear">Linear</option><option value="radial">Radial</option></select><input type="color" id="fill2" aria-label="Gradient end colour" style="display:none"></div></div>
       <div class="row"><span>Gradient</span><div class="ctl"><button id="gCopy" aria-label="Copy gradient" type="button" class="btn" title="Copy gradient from one selected vector figure">Copy</button><button id="gPaste" aria-label="Paste gradient" type="button" class="btn" title="Paste gradient onto selected vector figures, fitted to each figure">Paste</button></div></div>
       <div id="gradBox" style="display:none"><div id="gStrip" aria-label="Gradient colours"></div><div id="gstops"></div><div class="gsActions"><button id="gAdd" type="button" class="btn">+ Colour</button><button id="gReverse" type="button" class="btn">Reverse</button><label class="gchk"><input type="checkbox" id="gEdit" checked> On canvas</label></div></div>
-      <div class="row"><span>Stroke</span><div class="ctl"><input type="checkbox" id="strokeOn" aria-label="Stroke on"><input type="color" id="strokeC" aria-label="Stroke colour"><input type="range" id="strokeA" min="0" max="100" aria-label="Stroke opacity"></div></div>
+      <div class="row"><span class="paintLabel">Stroke</span><div class="ctl"><input type="checkbox" id="strokeOn" aria-label="Stroke on"><input type="color" id="strokeC" aria-label="Stroke colour"><input type="range" id="strokeA" min="0" max="100" aria-label="Stroke opacity"></div></div>
       <div class="row"><span>Width</span><div class="ctl"><input type="range" id="sw" min="0" max="5" step="0.1" aria-label="Stroke width"><input type="number" id="swValue" min="0" max="200" step="0.1" aria-label="Exact stroke width" style="width:76px;min-width:76px;flex:0 0 76px"></div></div>
       <div class="row"><span>Cap / join</span><div class="ctl"><select id="cap" aria-label="Line cap"><option value="round">Round</option><option value="butt">Flat</option><option value="square">Square</option></select><select id="join" aria-label="Line join"><option value="round">Round</option><option value="miter">Miter</option><option value="bevel">Bevel</option></select></div></div>
       <div class="row"><span>Dashes</span><div class="ctl"><select id="dash" aria-label="Stroke dash pattern" title="Stroke dash pattern"><option value="solid">━━━━━━ Solid</option><option value="dash">━━  ━━  ━━</option><option value="short">━ ━ ━ ━ ━</option><option value="dot">· · · · · · ·</option><option value="dashdot">━━ · ━━ ·</option><option value="long">━━━━  ━━━━</option></select></div></div>

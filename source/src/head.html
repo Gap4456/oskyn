@@ -162,6 +162,9 @@ body:is(.timeline-playing,:has(#prev.on)) :is(#starCountHUD,#arrowEdit,#gradient
 .gchk { white-space: nowrap; display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--mut); }
 .row { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 6px; margin-bottom: 6px; }
 .row > span { color: var(--mut); font-size: 12px; }
+.row > .paintLabel { display: flex; align-items: center; gap: 5px; font-weight: 700; color: var(--fg); }
+.paintLabel::before { content: ""; flex: 0 0 12px; height: 12px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 3px; }
+.paintFill::before { background: currentColor; }
 .row .ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
 #attachRange label { grid-template-columns:auto minmax(0,1fr); }
