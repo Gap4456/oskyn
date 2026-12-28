@@ -1282,6 +1282,7 @@ function refreshProps() {
     { const sd = k && k.sound; setVal($('#kfSound'), sd ? sd.name : ''); setVal($('#kfSync'), sd ? sd.sync || 'event' : 'event'); setVal($('#kfLoop'), sd ? Math.max(0, sd.loop | 0) : 0); }
     $('#scriptInfo').textContent = k ? (k.script ? 'on frame ' + fnum(S.frame) : 'frame ' + fnum(S.frame)) : 'select a keyframe'; }
   setVal($('#sw'), src ? src.sw : st.sw); setVal($('#swValue'), src ? src.sw : st.sw); setVal($('#cap'), src ? src.cap || 'round' : st.cap); setVal($('#join'), src ? src.join || 'round' : st.join); setVal($('#dash'), src ? src.dash || 'solid' : st.dash || 'solid');
+  syncTracks(src||st);
   setVal($('#opac'), one ? Math.round(C.nz(one.o.op, 1) * 100) : 100);
   $('#opac').disabled = !sels.length;
   const blurValue = one ? Math.max(0, Math.min(30, Number(one.o.blur) || 0)) : 0;
@@ -1397,7 +1398,50 @@ function styleEdit(patch, fn) {
     commit();
   } else syncStyleUI();
 }
+const trackFields=[
+  ['size','Size',1,160],['spacing','Spacing',1,300],['stride','Stride',0,160],
+  ['rotation','Turn °',-90,90],['offset','Offset',-300,300],['progress','Progress %',0,100]
+];
+function syncTracks(style){
+  const box=$('#trackControls');
+  box.hidden=!C.isTrack(style);
+  if(box.hidden||!box.children.length)return;
+  const t=C.trackSettings(style);
+  $('#trackMark').setAttribute('d',C.tracks[style.dash]);
+  $('#trackMark').setAttribute('fill',style.stroke||'currentColor');
+  for(const [k] of trackFields){
+    const slider=$('#track_'+k);
+    slider.closest('.row').style.display=style.dash==='tyre'&&['stride','rotation'].includes(k)?'none':'';
+    setVal(slider,t[k]);setVal($('#trackNum_'+k),Math.round(t[k]*100)/100);
+  }
+  $('#trackReverse').checked=t.reverse;
+}
+function bindTracks(){
+  const group=document.createElement('optgroup');group.label='Footprints & tracks';
+  for(const k of Object.keys(C.tracks))group.append(new Option(k==='tyre'?'Tyre tracks':k[0].toUpperCase()+k.slice(1),k));
+  $('#dash').append(group);
+  const box=$('#trackControls');
+  box.innerHTML=trackFields.map(([k,label,min,max])=>
+    '<div class="row"><span>'+label+'</span><div class="ctl">'+
+    ['range','number'].map((type,i)=>'<input type="'+type+'" id="track'+(i?'Num':'')+'_'+k+'" min="'+min+'" max="'+max+'" step="1" aria-label="Track '+label+(i?' value':'')+'" style="'+(i?'width:54px':'min-width:0;flex:1')+'">').join('')+'</div></div>').join('')+
+    '<div class="row"><svg width="28" height="28" viewBox="-54 -54 108 108" aria-hidden="true"><path id="trackMark"/></svg><label class="chk"><input type="checkbox" id="trackReverse"> Reverse</label></div>';
+  function edit(k,v){
+    styleEdit({track:{...S.style.track,[k]:v}},o=>{o.track={...o.track,[k]:v};});
+    if(!S.sel.length)syncTracks(S.style);
+  }
+  for(const [k,label,min,max] of trackFields){
+    for(const prefix of ['track_','trackNum_']){
+      const input=$('#'+prefix+k);
+      input.addEventListener(prefix==='track_'?'input':'change',()=>{
+        if(Number.isFinite(input.valueAsNumber))edit(k,clamp(input.valueAsNumber,min,max));
+        else refreshProps();
+      });
+    }
+  }
+  $('#trackReverse').onchange=e=>edit('reverse',e.target.checked);
+}
 function bindProps() {
+  bindTracks();
   $('#gCopy').addEventListener('click', copyGradient);
   $('#gPaste').addEventListener('click', pasteGradient);
   const on = (sel, ev, fn) => $(sel).addEventListener(ev, fn);
@@ -1582,7 +1626,7 @@ function bindProps() {
   for (const selector of ['#sw', '#swValue']) on(selector, 'input', (e) => { if(e.target.value === '') return; const v = clamp(parseFloat(e.target.value) || 0, 0, 200); styleEdit({ sw: v }, (p) => { p.sw = v; }); setVal($(selector === '#sw' ? '#swValue' : '#sw'), v); });
   on('#cap', 'change', (e) => { const v = e.target.value; styleEdit({ cap: v }, (p) => { p.cap = v; }); });
   on('#join', 'change', (e) => { const v = e.target.value; styleEdit({ join: v }, (p) => { p.join = v; }); });
-  on('#dash', 'change', (e) => { const v = e.target.value; styleEdit({ dash: v }, (p) => { p.dash = v; }); });
+  on('#dash', 'change', (e) => { const v = e.target.value; styleEdit({ dash: v }, (p) => { p.dash = v; }); refreshProps(); });
   on('#swFill', 'input', (e) => { const c = e.target.value; styleEdit({ fill: c, fillOn: true }, (p) => { p.fill = c; if (p.fa == null) p.fa = 1; }); refreshProps(); });
   on('#swStroke', 'input', (e) => { const c = e.target.value; styleEdit({ stroke: c, strokeOn: true }, (p) => { p.stroke = c; if (!(p.sw > 0)) p.sw = S.style.sw || 2; }); refreshProps(); });
   on('#objInvis', 'change', (e) => {
@@ -3611,6 +3655,7 @@ function showHelp() {
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
+    ['Footprints & tracks','Draw a line or an open path. Enable Stroke, then choose Pattern and a footprint. Size changes the print, Spacing sets the distance between steps, Stride separates left and right, and Turn angles the toes. Offset shifts the trail. Reverse swaps direction. Animate Progress from 0 to 100 with Tween or Shape to reveal each step.',null,'footprints tracks pattern dashes trail pēdiņas'],
     ['Temporary keyframe (?)','Editing held artwork creates a ? at the playhead. Click ? or + Key to keep it. Tween or Shape connects the previous key to it. Click another cell in the same row to apply edits to the previous key. Undo restores ?. Other rows and keyboard navigation leave it pending. Editing the same held pose later keeps the earlier ? as a plain key. Enter keeps a key, Backspace discards it. T adds motion, Shift+T adds shape. Ctrl+Enter repeats the previous transition (T or S hint), otherwise it keeps a plain key.',null,'temporary keyframe pagaidu kadrs'],
     ['Smart Stroke · Σ','Use Selection (V) to select two or more filled shapes on unlocked layers. Choose Σ in '+(phone?'More (⋯)':'the top bar')+'. In Object → Σ Outline, leave Keep individual strokes off for a single shared outline. Select a member and press Σ again to remove it.','#bSmart','kontūra viena līnija apmale kopīga līnija outline border'],
     ['Motion tween','Place the object on the first keyframe. Insert a later key with + Key, move the object there, then select the first key and choose Tween. Set Easing in Frame.','[data-fr="motion"]','kustība pārvietošana bumba'],

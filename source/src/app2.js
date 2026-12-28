@@ -587,7 +587,7 @@ function canDraw() {
 }
 function currentPaint(forceStroke) {
   const st = S.style;
-  const p = { fill: st.fillOn ? st.fill : null, fa: st.fa, stroke: st.strokeOn ? st.stroke : null, sa: st.sa, sw: st.sw, cap: st.cap, join: st.join, dash: st.dash || 'solid' };
+  const p = { fill: st.fillOn ? st.fill : null, fa: st.fa, stroke: st.strokeOn ? st.stroke : null, sa: st.sa, sw: st.sw, cap: st.cap, join: st.join, dash: st.dash || 'solid', track:C.isTrack(st)?st.track:null };
   if (forceStroke && !p.stroke) { p.stroke = st.stroke; p.sa = 1; }
   if (!p.fill && !p.stroke) { p.stroke = st.stroke; p.sa = 1; }
   return p;

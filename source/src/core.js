@@ -243,7 +243,7 @@ function cutEdgeShapes(o, parent, alpha, depth) {
 function cutEdgeInk(mask, target) {
   const ink = {...invisMaskShape(mask),fill:null,stroke:target.stroke,
     sw:target.sw*2,sa:nz(target.sa,1),op:nz(target.op,1),
-    cap:target.cap,join:target.join,dash:target.dash,_dashWidth:target.sw,blur:0};
+    cap:target.cap,join:target.join,dash:target.dash,track:target.track,_dashWidth:target.sw,blur:0};
   // Preserve dash lengths when doubling the stroke width for the outside half.
   return ink;
 }
@@ -626,6 +626,87 @@ function dashArray(o) {
   const p = presets[o.dash] || presets.solid;
   return p.map(n => n * Math.max(0.1, o._dashWidth || o.sw || 1));
 }
+// Vector stamps in a 100-unit box, toes pointing up. Mirror for opposite feet.
+function toe(x,y,r,h=r){
+  return `M${x-r} ${y}a${r} ${h} 0 1 0 ${2*r} 0a${r} ${h} 0 1 0 ${-2*r} 0Z`;
+}
+const tracks={
+  human:'M-16 12C-6 -4 -36 -11 -21 -24C-8 -35 24 -34 22 -12C20 3 12 15 13 29C15 56 -17 55 -17 34Z'+toe(-18,-40,7,9)+toe(-3,-43,5,7)+toe(9,-41,5,6)+toe(19,-36,4,5)+toe(26,-28,3,4),
+  cat:'M-30 30C-31 16 -18 13 -14 2Q0 -13 14 2C18 13 31 16 30 30Q28 44 14 39Q0 49 -14 39Q-28 44 -30 30Z'+toe(-33,-9,10,14)+toe(-12,-28,10,15)+toe(12,-28,10,15)+toe(33,-9,10,14),
+  dog:'M-28 35Q-37 27 -12 7Q0 -1 12 7Q37 27 28 35Q21 43 0 36Q-21 43 -28 35Z'+[-32,-11,11,32].map(x=>{const y=Math.abs(x)>20?-3:-20;return toe(x,y,9,14)+`M${x-4} ${y-17}l4 -11 4 11Z`}).join(''),
+  pig:'M-4 -35Q-32 -28 -32 5Q-33 26 -6 22ZM4 -35Q32 -28 32 5Q33 26 6 22Z'+toe(-29,34,8,7)+toe(29,34,8,7),
+  deer:'M-2 22Q0 -19 -9 -49Q-32 -12 -27 13Q-22 32 -2 22ZM2 22Q0 -19 9 -49Q32 -12 27 13Q22 32 2 22Z'+toe(-16,39,4,6)+toe(16,39,4,6),
+  bird:'M-3 5L-40 -26L-8 12L-13 47L0 18L41 -27L4 5L0 -50Z',
+  duck:'M0 43Q-28 8 -48 -30Q-15 -9 0 -49Q15 -9 48 -30Q28 8 0 43Z',
+  alien:'M0 48Q-12 47 -14 14L-32 -13L-23 -17L-6 2L-5 -27H5L6 2L23 -17L32 -13L14 14Q12 47 0 48Z'+toe(0,-38,11)+toe(-31,-22,10)+toe(31,-22,10),
+  dinosaur:'M-14 40L-19 8L-44 -29L-14 -12L-5 0L0 -50L10 -8L41 -32L22 7L16 39L0 48Z',
+  tyre:'M-39 -45L-5 -27V-9L-39 -27ZM39 -45L5 -27V-9L39 -27ZM-39 -5L-5 13V31L-39 13ZM39 -5L5 13V31L39 13Z'
+};
+const trackDefaults={size:16,spacing:22,stride:8,rotation:6,offset:0,progress:100,reverse:false};
+function isTrack(o){return Object.hasOwn(tracks,o.dash);}
+function trackSettings(o){
+  const t={...trackDefaults};
+  for(const k of Object.keys(t))if(Number.isFinite(o.track?.[k]))t[k]=o.track[k];
+  t.reverse=!!o.track?.reverse;
+  return t;
+}
+// Sample by distance along the curve so long segments and short ones have the same gait.
+function eachTrack(o,emit){
+  const t=trackSettings(o),s=t.size/100,gap=Math.max(1,t.spacing),tyre=o.dash==='tyre';
+  if(!(s>0&&t.progress>0))return;
+  let budget=5000;
+  for(const c of o.contours){
+    const ns=c.nodes,points=[];
+    if(ns.length<2)continue;
+    let length=0;
+    function add(x,y){
+      const last=points[points.length-1];
+      if(last){
+        const dist=Math.hypot(x-last.x,y-last.y);
+        if(!(dist>1e-6))return;
+        length+=dist;
+      }
+      points.push({x,y,d:length});
+    }
+    add(ns[0].x,ns[0].y);
+    for(let i=1;i<ns.length+(c.closed?1:0);i++){
+      const a=ns[i-1],b=ns[i%ns.length];
+      if(a.ox||a.oy||b.ix||b.iy){
+        const steps=clamp(Math.ceil((Math.hypot(a.ox,a.oy)+Math.hypot(b.ix,b.iy)+Math.hypot(a.x-b.x,a.y-b.y))/3),12,256);
+        for(let j=1;j<steps;j++){
+          const v=j/steps,u=1-v;
+          const coord=k=>u*u*u*a[k]+3*u*u*v*(a[k]+a['o'+k])+3*u*v*v*(b[k]+b['i'+k])+v*v*v*b[k];
+          add(coord('x'),coord('y'));
+        }
+      }
+      add(b.x,b.y);
+    }
+    if(!length)continue;
+    let i=t.reverse?points.length-1:1;
+    const start=Math.min(length/2,gap/2,t.size/2)+Number(t.offset);
+    for(let j=Math.ceil(-start/gap);;j++){
+      const d=start+j*gap;
+      if(!(d<=length*t.progress/100)||c.closed&&d>=length)break;
+      if(--budget<0)return;
+      const pos=t.reverse?length-d:d;
+      while(i<points.length-1&&points[i].d<pos)i++;
+      while(i>1&&points[i-1].d>pos)i--;
+      const a=points[i-1],b=points[i],f=(pos-a.d)/(b.d-a.d);
+      const angle=Math.atan2(b.y-a.y,b.x-a.x)+(t.reverse?PI:0);
+      const side=j%2?-1:1,shift=tyre?0:side*t.stride/2;
+      const turn=angle+PI/2+(tyre?0:side*t.rotation*PI/180);
+      const cos=Math.cos(turn)*s,sin=Math.sin(turn)*s;
+      emit([side*cos,side*sin,-sin,cos,lerp(a.x,b.x,f)-Math.sin(angle)*shift,lerp(a.y,b.y,f)+Math.cos(angle)*shift]);
+    }
+  }
+}
+function paintTracks(ctx,o){
+  const path=new Path2D(tracks[o.dash]);
+  ctx.save();ctx.fillStyle=ctx.strokeStyle;
+  eachTrack(o,m=>{ctx.save();ctx.transform(...m);ctx.fill(path);ctx.restore();});
+  ctx.restore();
+}
+
 // Parametric Star/Cog: four corresponding edge families per tooth.
 function starDefaults(radius=60) {
   return {points:5,outer:radius,inner:radius*.47,clip:radius,outerAngle:-PI/2,innerAngle:-PI/2,gap:0,corners:{left:{turn:0,depth:0},right:{turn:0,depth:0}},
@@ -761,7 +842,7 @@ function mkPath(contours, st, t) {
     id: uid(), kind: 'path', contours,
     fill: st.fill === undefined ? '#3F5BFF' : st.fill, fa: nz(st.fa, 1),
     stroke: st.stroke === undefined ? null : st.stroke, sa: nz(st.sa, 1), sw: nz(st.sw, 2),
-    cap: st.cap || 'round', join: st.join || 'round', dash: st.dash || 'solid', op: 1,
+    cap: st.cap || 'round', join: st.join || 'round', dash: st.dash || 'solid', ...(st.track?{track:{...st.track}}:{}), op: 1,
     t: Object.assign(newT(), t || {})
   };
 }
@@ -988,6 +1069,11 @@ function lerpPaint(o, a, b, p) {
     else if (ca || cb) { o[k] = ca || cb; o[ak] = lerp(ca ? nz(a[ak], 1) : 0, cb ? nz(b[ak], 1) : 0, p); }
   }
   o.sw = lerp(a.sw || 0, b.sw || 0, p);
+  if(isTrack(a)||isTrack(b)){
+    const x=trackSettings(a),y=trackSettings(b);
+    o.track={reverse:p<.5?x.reverse:y.reverse};
+    for(const k of ['size','spacing','stride','rotation','offset','progress'])o.track[k]=lerp(x[k],y[k],p);
+  }
   o.dash = p < 0.5 ? (a.dash || 'solid') : (b.dash || 'solid');
 }
 /* ---------- bone arm: shoulder -> elbow -> hand with two-bone IK ----------
@@ -2642,14 +2728,17 @@ function drawObjRaw(ctx, o, opt, noOp) {
     }
     if (o.stroke && o.sw > 0) {
       ctx.strokeStyle = opt.tint ? rgba(opt.tint.c, opt.tint.a * nz(o.sa, 1)) : rgba(o.stroke, nz(o.sa, 1));
-      ctx.lineWidth = o.sw; ctx.lineCap = o.cap || 'round'; ctx.lineJoin = o.join || 'round';
-      ctx.setLineDash(dashArray(o));
-      // Transform the centreline, then stroke it in document units. This also
-      // handles unequal X/Y scaling and nested group transforms.
-      const base = opt.strokeBase || ctx.getTransform();
-      const outline = new Path2D();
-      outline.addPath(p,base.inverse().multiply(ctx.getTransform()));
-      ctx.save(); ctx.setTransform(base); ctx.stroke(outline); ctx.restore();
+      if(isTrack(o))paintTracks(ctx,o);
+      else {
+        ctx.lineWidth = o.sw; ctx.lineCap = o.cap || 'round'; ctx.lineJoin = o.join || 'round';
+        ctx.setLineDash(dashArray(o));
+        // Transform the centreline, then stroke it in document units. This also
+        // handles unequal X/Y scaling and nested group transforms.
+        const base = opt.strokeBase || ctx.getTransform();
+        const outline = new Path2D();
+        outline.addPath(p,base.inverse().multiply(ctx.getTransform()));
+        ctx.save(); ctx.setTransform(base); ctx.stroke(outline); ctx.restore();
+      }
     }
     if(!o._softFill)onionOutline(ctx,p,opt.onion?.gradients&&o.grad?
       {...opt,onion:{...opt.onion,gradientOutline:true}}:opt);
@@ -2685,6 +2774,16 @@ function hitObj(o, x, y, tol, hctx, anyAlpha, parentMatrix, arrowInterior=false)
     hctx.setTransform(1,0,0,1,0,0);
     if(((arrowInterior&&o.arrow&&o.stroke)||o.fill && (anyAlpha || nz(o.fa,1)>0.02)) && hctx.isPointInPath(path,p[0],p[1],o.nz?'nonzero':'evenodd'))return true;
     const outline = new Path2D();
+    if(o.stroke&&isTrack(o)){
+      const mark=new Path2D(tracks[o.dash]);
+      let hit=false;
+      eachTrack(o,m=>{
+        if(hit)return;
+        const dx=p[0]-m[4],dy=p[1]-m[5],r=m[0]*m[0]+m[1]*m[1];
+        if(dx*dx+dy*dy<=5000*r)hit=hctx.isPointInPath(mark,(dx*m[0]+dy*m[1])/r,(dx*m[2]+dy*m[3])/r);
+      });
+      if(hit)return true;
+    }
     outline.addPath(path,new DOMMatrix(world));
     hctx.lineWidth = (o.stroke ? (o.sw || 0) : 0) + 2*tol;
     hctx.lineCap = o.cap || 'round'; hctx.lineJoin = o.join || 'round';
@@ -2787,6 +2886,12 @@ function objSVG(o) {
     defs = '<defs>' + defs + '</defs>';
     fillAttr = 'fill="url(#' + id + ')" fill-rule="' + (o.nz ? 'nonzero' : 'evenodd') + '"';
   } else fillAttr = o.fill ? 'fill="' + esc(o.fill) + '" fill-opacity="' + +nz(o.fa, 1).toFixed(3) + '" fill-rule="' + (o.nz ? 'nonzero' : 'evenodd') + '"' : 'fill="none"';
+  if(o.stroke&&o.sw>0&&isTrack(o)){
+    const marks=[];
+    eachTrack(o,m=>marks.push('<path transform="matrix('+m.map(v=>+v.toFixed(6)).join(' ')+')" d="'+tracks[o.dash]+'"/>'));
+    return wrapBlur(defs+'<g transform="'+tr+'"'+opa+'><path d="'+pathD(o.contours)+'" '+fillAttr+'/>'+
+      '<g fill="'+esc(o.stroke)+'" fill-opacity="'+Number(nz(o.sa,1))+'">'+marks.join('')+'</g></g>');
+  }
   const stroke = o.stroke && o.sw > 0 ? ' stroke="' + esc(o.stroke) + '" stroke-opacity="' + +nz(o.sa, 1).toFixed(3) + '" vector-effect="non-scaling-stroke" stroke-width="' + +o.sw.toFixed(3) + '" stroke-linecap="' + (o.cap || 'round') + '" stroke-linejoin="' + (o.join || 'round') + '"' + (dashArray(o).length ? ' stroke-dasharray="' + dashArray(o).map(n => +n.toFixed(3)).join(' ') + '"' : '') : '';
   return wrapBlur(defs + '<path'+(o.crispMask?' shape-rendering="crispEdges"':'')+' transform="' + tr + '" d="' + pathD(o.contours) + '" ' + fillAttr + stroke + opa + '/>');
 }
@@ -3906,7 +4011,7 @@ root.FCCore = {
   KroganBezier, kroganSimplifyContour,
   uid, clamp, lerp, clone, nz, hexToRgb, rgbToHex, lerpHex, rgba,
   newT, matOf, mmul, minv, mapply, decompose, node, rectRadii, rectShapeContour, rectShapeMatches, mouthContour, tracePath, pathD, bezPt, splitSeg, contoursBounds, localBounds, worldCorners, worldBounds,
-  starDefaults, starContour, addStarTip, arrowContour, arrowOffset, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
+  tracks, trackSettings, isTrack, starDefaults, starContour, addStarTip, arrowContour, arrowOffset, imageContours, imageMaskContours, constrainImageMask, recenter, applyMatrixToNodes, setObjMatrix, ellipseContour, rectContour, mkPath, mkLayer, mkKf, mkDoc, normalizeDoc,
   groupEntries, drawUnits, maskedDraw, groupAlpha, lerpAngleTween, tweenPairs, shapeTweenIssues, ease, bezierEase, morphContours, evalLayerObjs, evalDoc, kfIndexAt, kfAt, kfFor, sortKfs, ensureEditable, insertKeyframe, insertFrames, removeFrames,
   beginRenderEval, endRenderEval,
   skeletonRigidGroups, skeletonRigidValid, skeletonPoseRigid,
