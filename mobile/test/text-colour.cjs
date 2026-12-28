@@ -9,6 +9,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await p.route('https://star.test/',r=>r.fulfill({body:'<html></html>',contentType:'text/html'}));await p.goto('https://star.test/');
  await p.setContent(html.slice(0,i)+'\nwindow.M={startTextEdit,endTextEdit,renderStage,CW,RH,undo,redo,setFrame,frameAction,refreshAll,getPivot,multiTransformState,S,H,singleSel,setTool,w2s,loadDoc,C};'+html.slice(i));
  await p.locator('#mFoot .primary').click();
+ assert.equal(await p.isChecked("#tAuto"),true);
  const colours=await p.evaluate(()=>{
    const {S,C}=M,d=C.mkDoc(),l=d.layers[0];
    const box=C.mkPath([C.rectContour(120,100)],{fill:'#000000'},{x:100,y:100});
@@ -35,6 +36,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    M.startTextEdit({x:80,y:80},null);
    return [objs[0].fill,objs[1].runs[0].c,document.querySelector('#textEd').style.color];
  });
+ assert.equal(await p.isChecked("#tAuto"),false);
  assert.deepEqual(manual,['#ffffff','#557733','rgb(85, 119, 51)']);
  assert.deepEqual(errors,[]);await p.close();
  }
