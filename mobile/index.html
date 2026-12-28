@@ -13440,11 +13440,65 @@ C.ensureEditable=function(layer,f){
   const k=editExposure(layer,f);
   if(k.f>=f||k.tween!=='none'||!k.objs.length||f!==S.frame||REC.armed||
      layer.locked||!layers().includes(layer))return k;
+  // Only an edit on the same held exposure confirms its earlier pose.
+  if(k.pendingFrom!=null)delete k.pendingFrom;
   const draft=C.mkKf(f,clone(k.objs));
   draft.pendingFrom=k.f;
   layer.kfs.splice(layer.kfs.indexOf(k)+1,0,draft);
   return draft;
 };
+function priorTransition(l,key){
+  const i=l.kfs.indexOf(key);
+  if(i<2||l.kfs[i-1].f!==key.pendingFrom||l.kfs[i-1].pendingFrom!=null)return 'key';
+  const type=l.kfs[i-2].tween;
+  return type==='motion'||type==='shape'?type:'key';
+}
+// A held confirmation key must not fall through to Delete, Play or Text.
+let pendingShortcutCode=null;
+window.addEventListener('keyup',e=>{if(e.code===pendingShortcutCode)pendingShortcutCode=null;});
+window.addEventListener('blur',()=>{pendingShortcutCode=null;});
+function timelineShortcut(e){
+  if(e.repeat&&pendingShortcutCode&&pendingShortcutCode===e.code){e.preventDefault();return true;}
+  const k=e.key,mod=e.ctrlKey||e.metaKey;
+  const step=e.code==='Comma'||k===','||k==='<'?-1:e.code==='Period'||k==='.'||k==='>'?1:0;
+  const layerStep=k==='PageUp'?1:k==='PageDown'?-1:0;
+  const l=curLayer();
+  if(!l||e.defaultPrevented||e.isComposing||e.target.isContentEditable||S.drag||S.draw||S.pen||
+     $('#prev').classList.contains('on')||$('#ced').classList.contains('on'))return false;
+  if(step||layerStep){
+    e.preventDefault();
+    if(S.playing)stopPlay();
+    editGesture=false;
+    if(layerStep){
+      const ls=layers(),next=ls[ls.indexOf(l)+layerStep];
+      if(next){
+        selectLayer(next.id);
+        $('#tlLayers .lrow.cur')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      }
+    }else if(e.altKey)setFrame(step<0?0:S.doc.frames-1);
+    else if(mod){
+      const target=step<0?l.kfs.findLast(q=>q.f<S.frame):l.kfs.find(q=>q.f>S.frame);
+      if(target)setFrame(target.f);
+    }else setFrame(S.frame+step*(e.shiftKey?10:1));
+    return true;
+  }
+  if(e.altKey||S.playing||S.tool==='camera'||REC.armed)return false;
+  const action=k==='Enter'&&!e.shiftKey?'accept':!mod&&k.toLowerCase()==='t'?'tween':
+    !mod&&!e.shiftKey&&k==='Backspace'?'discard':null;
+  if(!action)return false;
+  const key=C.kfAt(l,S.frame);
+  if(key?.pendingFrom==null)return false;
+  e.preventDefault();
+  pendingShortcutCode=e.code;
+  if(e.repeat||l.locked)return true;
+  editGesture=false;
+  if(action==='discard'){
+    if(key.sound||key.script||key.scene){toast('Keep this key to preserve frame data.');return true;}
+    pushUndo();l.kfs.splice(l.kfs.indexOf(key),1);pruneSel();commit();refreshAll();
+  }else if(action==='tween')frameAction(e.shiftKey?'shape':'motion');
+  else frameAction(mod?priorTransition(l,key):'key');
+  return true;
+}
 function pendingChoice(l,f){
   if(!l||l.locked||REC.armed)return null;
   const exact=C.kfAt(l,f);
@@ -13709,6 +13763,12 @@ function drawTimeline() {
       const x=(k.f+.5)*CW,y=(row+.5)*RH;
       ctx.fillStyle='#ffda65';ctx.fillRect(x-size/2,y-size/2-1,size,size+2);
       ctx.fillStyle='#20192f';ctx.fillText('?',x,y+1);
+      const hint=priorTransition(l,k);
+      if(hint!=='key'&&k.f+1<n&&!C.kfAt(l,k.f+1)){
+        ctx.save();ctx.globalAlpha=.72;ctx.fillStyle=CSSV.fg;
+        ctx.font='bold '+Math.min(11,CW-2)+'px sans-serif';
+        ctx.fillText(hint==='motion'?'T':'S',x+CW,y);ctx.restore();
+      }
     }
     if(pendingHover?.l===l){
       const prev=pendingChoice(l,pendingHover.f)?.prev;
@@ -16547,7 +16607,7 @@ async function startExport() {
 
 /* ---------- help ---------- */
 function showHelp() {
-  const rows = [['V / A', 'Selection / node edit'], ['P / Y / B / F', 'Pen / pencil / brush / fluid brush'], ['[ and ]', 'Brush size smaller / larger'], ['L R O', 'Line, rectangle, ellipse'], ['Ellipse handles', 'Drag to open a mouth; double-click the ellipse to finish as a path'], ['Soft body (slime HUD)', 'In Edit: slime → diamond → click one vector figure. Switch to Animate to bend. +/− adjusts the selected bone; ↑/↓ orders its body part on the current keyframe; same figure detaches. Colored dots toggle editor-only influence zones. Branched bodies: use a closed, filled figure; bind with limbs apart.'], ['Bone HUD: Ctrl / Shift', 'Hold menu on its joint / hide controls'], ['T', 'Text (Esc or click away to finish)'], ['K / I / H', 'Bucket, eyedropper, hand'],
+  const rows = [[', / . with Shift, Ctrl or Alt','Jump 10 frames, jump between keys, or go to the start/end'], ['Page Up / Down','Layer above / below'], ['On ?','Enter keeps the key, T adds motion, Shift+T adds shape, Ctrl+Enter repeats the prior transition, Backspace discards the pose'], ['V / A', 'Selection / node edit'], ['P / Y / B / F', 'Pen / pencil / brush / fluid brush'], ['[ and ]', 'Brush size smaller / larger'], ['L R O', 'Line, rectangle, ellipse'], ['Ellipse handles', 'Drag to open a mouth; double-click the ellipse to finish as a path'], ['Soft body (slime HUD)', 'In Edit: slime → diamond → click one vector figure. Switch to Animate to bend. +/− adjusts the selected bone; ↑/↓ orders its body part on the current keyframe; same figure detaches. Colored dots toggle editor-only influence zones. Branched bodies: use a closed, filled figure; bind with limbs apart.'], ['Bone HUD: Ctrl / Shift', 'Hold menu on its joint / hide controls'], ['T', 'Text (Esc or click away to finish)'], ['K / I / H', 'Bucket, eyedropper, hand'],
     ['F8', 'Convert selection to symbol (Fn+F8 on some laptops)'], ['F9', 'Script editor'],
     ['F5 / F6 / F7', 'Insert frame / keyframe / blank keyframe'], ['⇧F5 / ⇧F6', 'Remove selected frames / clear keyframe'], [', and .', 'Previous / next frame'],
     ['Q (Record armed)', 'Hold while dragging objects, nodes, curves or ellipse mouth handles to record keyframes'], ['Enter', 'Play or stop (finishes a pen path)'], ['Ctrl+Shift+G', 'Ungroup existing groups'], ['Ctrl+C X V D', 'Copy, cut, paste, duplicate'], ['Ctrl+Alt+V', 'Paste in the original position'],
@@ -16555,7 +16615,7 @@ function showHelp() {
   rows.unshift(['Ctrl+K / ⌘K / ?', 'Search Help']);
   const phone=document.body.classList.contains('oskyn-mobile');
   const topics=[
-    ['Temporary keyframe (?)','Editing held artwork creates a ? at the playhead. Click ? or + Key to keep it. Tween or Shape connects the previous key to it. Click another cell in the same row to apply edits to the previous key. Undo restores ?. Other rows leave it pending.',null,'temporary keyframe pagaidu kadrs'],
+    ['Temporary keyframe (?)','Editing held artwork creates a ? at the playhead. Click ? or + Key to keep it. Tween or Shape connects the previous key to it. Click another cell in the same row to apply edits to the previous key. Undo restores ?. Other rows and keyboard navigation leave it pending. Editing the same held pose later keeps the earlier ? as a plain key. Enter keeps a key, Backspace discards it. T adds motion, Shift+T adds shape. Ctrl+Enter repeats the previous transition (T or S hint), otherwise it keeps a plain key.',null,'temporary keyframe pagaidu kadrs'],
     ['Smart Stroke · Σ','Use Selection (V) to select two or more filled shapes on unlocked layers. Choose Σ in '+(phone?'More (⋯)':'the top bar')+'. In Object → Σ Outline, leave Keep individual strokes off for a single shared outline. Select a member and press Σ again to remove it.','#bSmart','kontūra viena līnija apmale kopīga līnija outline border'],
     ['Motion tween','Place the object on the first keyframe. Insert a later key with + Key, move the object there, then select the first key and choose Tween. Set Easing in Frame.','[data-fr="motion"]','kustība pārvietošana bumba'],
     ['Shape tween','Create two keyframes with compatible vector shapes. Edit the second shape, return to the first key and choose Shape.','[data-fr="shape"]','forma morph'],
@@ -17377,6 +17437,8 @@ window.addEventListener('keydown', (e) => {
   if (k === 'F8') { e.preventDefault(); if (!modalBg.classList.contains('on')) { convertToSymbol(); setTab('lib'); } return; }
   if (modalBg.classList.contains('on')) return;
   if (typing) { if (k === 'Enter' && tag === 'input') t.blur(); return; }
+  if(t.isContentEditable||tag==='input'&&['search','email','password','url','tel'].includes(t.type))return;
+  if(timelineShortcut(e))return;
   if(mod&&!e.altKey&&!e.shiftKey&&k.toLowerCase()==='k'&&!t.isContentEditable){
     e.preventDefault();showHelp();return;
   }
@@ -17450,8 +17512,6 @@ window.addEventListener('keydown', (e) => {
   if (k === 'F7') { e.preventDefault(); frameAction('blank'); return; }
   if (k === 'Enter') { e.preventDefault(); if (S.pen) finishPen(false); else togglePlay(); return; }
   if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if(S.tool==='mirror'&&MIR.id){mirrorDelete();return;} if (S.tool === 'node' && kNodeKeys().length && deleteNode()) return; if (S.tool === 'gradient') { kroganGradDelete(); return; } deleteSel(); return; }
-  if (k === ',' || k === '<') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? 0 : S.frame - 1); return; }
-  if (k === '.' || k === '>') { e.preventDefault(); if (S.playing) stopPlay(); setFrame(e.shiftKey ? S.doc.frames - 1 : S.frame + 1); return; }
   if (k === '+' || k === '=') { zoomAt(stageW / 2, stageH / 2, Math.sqrt(1.25)); return; }
   if (k === '-' || k === '_') { zoomAt(stageW / 2, stageH / 2, 1/Math.sqrt(1.25)); return; }
   if (k === '!') { fitView(); return; }
