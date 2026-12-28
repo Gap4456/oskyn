@@ -1051,6 +1051,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div class="pane" role="tabpanel" id="pane-text" data-pane="text" aria-labelledby="tab-text">
     <div class="sec">
       <h3>Text</h3>
+      <div class="row"><span class="paintLabel paintFill">Fill</span><div class="ctl">
+        <input type="color" id="tColour" aria-label="Text fill colour" title="Text colour">
+        <label class="chk" title="Choose a readable colour from the background when starting new text"><input type="checkbox" id="tAuto" checked> Auto contrast</label>
+      </div></div>
       <div class="row"><span>Font</span><div class="ctl"><select id="tFont" aria-label="Font"><option>Arial</option><option>Helvetica</option><option>Georgia</option><option>Times New Roman</option><option>Courier New</option><option>Verdana</option><option>Trebuchet MS</option><option>Impact</option><option>Comic Sans MS</option><option>IBM Plex Sans</option></select></div></div>
       <div class="row"><span>Size</span><div class="ctl"><input type="number" id="tSize" min="1" max="600" step="1"><label><input type="checkbox" id="tBold"> B</label><label><input type="checkbox" id="tItalic"> I</label></div></div>
       <div class="row"><span>Align</span><div class="ctl"><select id="tAlign" aria-label="Text align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select></div></div>
@@ -5979,7 +5983,7 @@ setInterval(() => {
 
 const S = {
   doc: null, frame: 0, layerId: null, tool: 'select', sel: [], view: { z: 1, px: 0, py: 0 },
-  style: { font: 'Arial', size: 32, bold: false, italic: false, align: 'left', fill: '#89FF00', fillOn: false, fa: 1, stroke: '#1B2030', strokeOn: true, sa: 1, sw: 2, cap: 'round', join: 'round', dash: 'solid', radius: 0, smooth: 40, bsize: 14, esize: 20, bshape: 'round', bpress: true, bangle: 0, bcolor: '#3F5BFF', fb: { size: 12, stab: 25, smooth: 50, round: 100, angle: 0, taper: 25, vel: 0, press: 100, zoom: true, color: '#3F5BFF', alpha: 100, merge: true }, bmerge: true, bgap: 'small', ball: false, fillType: 'solid', gradEdit: true },
+  style: { font: 'Arial', size: 32, bold: true, textColour: '#000000', textAuto: true, italic: false, align: 'left', fill: '#89FF00', fillOn: false, fa: 1, stroke: '#1B2030', strokeOn: true, sa: 1, sw: 2, cap: 'round', join: 'round', dash: 'solid', radius: 0, smooth: 40, bsize: 14, esize: 20, bshape: 'round', bpress: true, bangle: 0, bcolor: '#3F5BFF', fb: { size: 12, stab: 25, smooth: 50, round: 100, angle: 0, taper: 25, vel: 0, press: 100, zoom: true, color: '#3F5BFF', alpha: 100, merge: true }, bmerge: true, bgap: 'small', ball: false, fillType: 'solid', gradEdit: true },
   onion: { on: false, b: 1, a: 1, gradients:true, strength:1 }, playing: false, loop: true, pen: null, draw: null, drag: null, nodeSel: null,
   edit: [], space: false, clipboard: [], cursorW: { x: 0, y: 0 }, autoFit: true
 };
@@ -8026,12 +8030,41 @@ function textDown(e, p) {
   if (h && h.o.kind === 'text') startTextEdit(null, { lid: h.lid, id: h.id });
   else startTextEdit(p.w, null);
 }
+// Pick once, before the editor covers the artwork. Use a small neighbourhood
+// so a thin selection outline, pivot or grid line cannot dominate the sample.
+function textLightness([r,g,b]){
+  const channel=v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4;
+  return .2126*channel(r)+.7152*channel(g)+.0722*channel(b);
+}
+function newTextColour(w){
+  if(S.style.textAuto===false)return S.style.textColour;
+  const [x,y]=w2s(w.x,w.y);
+  function ink(rgb){
+    const l=textLightness(rgb);
+    if(Math.max(...rgb)-Math.min(...rgb)<=12)return l<=.22?'#ffffff':'#000000';
+    // Prefer a visible grey, moving towards black or white on mid-tones.
+    const greys=l>.179?[64,40,20,5,0]:[210,230,245,252,255];
+    for(const v of greys){
+      const other=textLightness([v,v,v]);
+      if((Math.max(l,other)+.05)/(Math.min(l,other)+.05)>=4.5)return C.rgbToHex(v,v,v);
+    }
+    return l>.179?'#000000':'#ffffff';
+  }
+  try{
+    const r=Math.ceil(3*dpr),n=r*2+1;
+    const pixels=sctx.getImageData(Math.round(x*dpr)-r,Math.round(y*dpr)-r,n,n).data;
+    const levels=[];
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i+3])levels.push([pixels[i],pixels[i+1],pixels[i+2]]);
+    if(levels.length)return ink(levels.sort((a,b)=>textLightness(a)-textLightness(b))[levels.length>>1]);
+  }catch{ /* Canvas readback may be unavailable for imported images. */ }
+  return ink(C.hexToRgb(S.doc.bg==='transparent'?'#ffffff':S.doc.bg));
+}
 function startTextEdit(w, ex) {
   endTextEdit(true);
   let src = null;
   if (ex) { src = findEval(ex.lid, ex.id); if (!src || src.kind !== 'text') return; if (getLayer(ex.lid).locked) return; }
   else if (!canDraw()) return;
-  const st = S.style, r0 = src ? src.runs[0] : { font: st.font, size: st.size, c: st.fillOn ? st.fill : '#000000', b: st.bold, i: st.italic };
+  const st = S.style, r0 = src ? src.runs[0] : { font: st.font, size: st.size, c: newTextColour(w), b: st.bold, i: st.italic };
   const pos = src ? mapply(matOf(src.t), 0, 0) : [w.x, w.y];
   const sc = src ? Math.abs(src.t.sy) : 1;
   const sp = w2s(pos[0], pos[1]);
@@ -8040,7 +8073,8 @@ function startTextEdit(w, ex) {
   ta.value = src ? src.runs.map((r) => r.t).join('') : '';
   ta.style.left = stage.offsetLeft + sp[0] + 'px'; ta.style.top = stage.offsetTop + sp[1] + 'px';
   ta.style.font = (r0.i ? 'italic ' : '') + (r0.b ? 'bold ' : '') + (r0.size * sc * S.view.z) + 'px "' + r0.font + '", Arial, sans-serif';
-  ta.style.lineHeight = '1.2'; ta.style.color = r0.c; ta.style.background = src ? S.doc.bg : 'transparent';
+  ta.style.lineHeight = '1.2'; ta.style.color = r0.c; ta.style.background = src ? (textLightness(C.hexToRgb(r0.c))>.179?'#23232b':'#ffffff') : 'transparent';
+  setVal($('#tColour'),r0.c);
   const fit = () => { ta.style.width = '10px'; ta.style.height = '10px'; ta.style.width = Math.max(40, ta.scrollWidth + 8) + 'px'; ta.style.height = Math.max(ta.scrollHeight, 10) + 'px'; };
   ta.addEventListener('input', fit);
   ta.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Escape') { ev.preventDefault(); endTextEdit(true); } else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); endTextEdit(true); } });
@@ -14379,6 +14413,8 @@ function refreshProps() {
   let tx = null;
   for (const s of sels) if (s.o.kind === 'text') { tx = s.o; break; }
   const tr0 = tx ? tx.runs[0] : null;
+  setVal($('#tColour'),textEd?.r0.c||tr0?.c||st.textColour||'#000000');
+  $('#tAuto').checked=st.textAuto!==false;
   setVal($('#tFont'), tr0 ? tr0.font : st.font); setVal($('#tSize'), tr0 ? tr0.size : st.size);
   $('#tBold').checked = tr0 ? !!tr0.b : st.bold; $('#tItalic').checked = tr0 ? !!tr0.i : st.italic; setVal($('#tAlign'), tx ? tx.align || 'left' : st.align);
   { const k = curLayer() && C.kfAt(curLayer(), S.frame), nm = one && (one.o.kind === 'clip' || one.o.kind === 'text') ? one.o : null;
@@ -14720,10 +14756,19 @@ function bindProps() {
     if (!has) return;
     beginEditOnce();
     for (const lid of selLayerIds()) C.ensureEditable(getLayer(lid), S.frame);
-    for (const s of S.sel) { const o = findEditable(s.lid, s.id); if (o && o.kind === 'text') { if (tpatch.align) o.align = tpatch.align; const rp = Object.assign({}, tpatch); delete rp.align; o.runs.forEach((r) => Object.assign(r, rp)); } }
+    for (const s of S.sel) { const o = findEditable(s.lid, s.id); if (o && o.kind === 'text') { if (tpatch.c) o.fill=tpatch.c; if (tpatch.align) o.align = tpatch.align; const rp = Object.assign({}, tpatch); delete rp.align; o.runs.forEach((r) => Object.assign(r, rp)); } }
     commit();
   };
   on('#textToPaths','click',openTextPaths);
+  on('#tColour','input',e=>{
+    const c=e.target.value;
+    $('#tAuto').checked=false;
+    textEdit({textColour:c,textAuto:false},{c});
+  });
+  on('#tAuto','change',e=>{
+    S.style.textAuto=e.target.checked;
+    if(!e.target.checked)S.style.textColour=$('#tColour').value;
+  });
   on('#tFont', 'change', (e) => textEdit({ font: e.target.value }, { font: e.target.value }));
   on('#tSize', 'input', (e) => { const v = clamp(parseFloat(e.target.value) || 0, 1, 600); if (e.target.value) textEdit({ size: v }, { size: v }); });
   on('#tBold', 'change', (e) => textEdit({ bold: e.target.checked }, { b: e.target.checked }));

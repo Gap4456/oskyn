@@ -1269,6 +1269,8 @@ function refreshProps() {
   let tx = null;
   for (const s of sels) if (s.o.kind === 'text') { tx = s.o; break; }
   const tr0 = tx ? tx.runs[0] : null;
+  setVal($('#tColour'),textEd?.r0.c||tr0?.c||st.textColour||'#000000');
+  $('#tAuto').checked=st.textAuto!==false;
   setVal($('#tFont'), tr0 ? tr0.font : st.font); setVal($('#tSize'), tr0 ? tr0.size : st.size);
   $('#tBold').checked = tr0 ? !!tr0.b : st.bold; $('#tItalic').checked = tr0 ? !!tr0.i : st.italic; setVal($('#tAlign'), tx ? tx.align || 'left' : st.align);
   { const k = curLayer() && C.kfAt(curLayer(), S.frame), nm = one && (one.o.kind === 'clip' || one.o.kind === 'text') ? one.o : null;
@@ -1610,10 +1612,19 @@ function bindProps() {
     if (!has) return;
     beginEditOnce();
     for (const lid of selLayerIds()) C.ensureEditable(getLayer(lid), S.frame);
-    for (const s of S.sel) { const o = findEditable(s.lid, s.id); if (o && o.kind === 'text') { if (tpatch.align) o.align = tpatch.align; const rp = Object.assign({}, tpatch); delete rp.align; o.runs.forEach((r) => Object.assign(r, rp)); } }
+    for (const s of S.sel) { const o = findEditable(s.lid, s.id); if (o && o.kind === 'text') { if (tpatch.c) o.fill=tpatch.c; if (tpatch.align) o.align = tpatch.align; const rp = Object.assign({}, tpatch); delete rp.align; o.runs.forEach((r) => Object.assign(r, rp)); } }
     commit();
   };
   on('#textToPaths','click',openTextPaths);
+  on('#tColour','input',e=>{
+    const c=e.target.value;
+    $('#tAuto').checked=false;
+    textEdit({textColour:c,textAuto:false},{c});
+  });
+  on('#tAuto','change',e=>{
+    S.style.textAuto=e.target.checked;
+    if(!e.target.checked)S.style.textColour=$('#tColour').value;
+  });
   on('#tFont', 'change', (e) => textEdit({ font: e.target.value }, { font: e.target.value }));
   on('#tSize', 'input', (e) => { const v = clamp(parseFloat(e.target.value) || 0, 1, 600); if (e.target.value) textEdit({ size: v }, { size: v }); });
   on('#tBold', 'change', (e) => textEdit({ bold: e.target.checked }, { b: e.target.checked }));

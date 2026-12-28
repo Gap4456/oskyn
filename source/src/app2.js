@@ -952,12 +952,41 @@ function textDown(e, p) {
   if (h && h.o.kind === 'text') startTextEdit(null, { lid: h.lid, id: h.id });
   else startTextEdit(p.w, null);
 }
+// Pick once, before the editor covers the artwork. Use a small neighbourhood
+// so a thin selection outline, pivot or grid line cannot dominate the sample.
+function textLightness([r,g,b]){
+  const channel=v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4;
+  return .2126*channel(r)+.7152*channel(g)+.0722*channel(b);
+}
+function newTextColour(w){
+  if(S.style.textAuto===false)return S.style.textColour;
+  const [x,y]=w2s(w.x,w.y);
+  function ink(rgb){
+    const l=textLightness(rgb);
+    if(Math.max(...rgb)-Math.min(...rgb)<=12)return l<=.22?'#ffffff':'#000000';
+    // Prefer a visible grey, moving towards black or white on mid-tones.
+    const greys=l>.179?[64,40,20,5,0]:[210,230,245,252,255];
+    for(const v of greys){
+      const other=textLightness([v,v,v]);
+      if((Math.max(l,other)+.05)/(Math.min(l,other)+.05)>=4.5)return C.rgbToHex(v,v,v);
+    }
+    return l>.179?'#000000':'#ffffff';
+  }
+  try{
+    const r=Math.ceil(3*dpr),n=r*2+1;
+    const pixels=sctx.getImageData(Math.round(x*dpr)-r,Math.round(y*dpr)-r,n,n).data;
+    const levels=[];
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i+3])levels.push([pixels[i],pixels[i+1],pixels[i+2]]);
+    if(levels.length)return ink(levels.sort((a,b)=>textLightness(a)-textLightness(b))[levels.length>>1]);
+  }catch{ /* Canvas readback may be unavailable for imported images. */ }
+  return ink(C.hexToRgb(S.doc.bg==='transparent'?'#ffffff':S.doc.bg));
+}
 function startTextEdit(w, ex) {
   endTextEdit(true);
   let src = null;
   if (ex) { src = findEval(ex.lid, ex.id); if (!src || src.kind !== 'text') return; if (getLayer(ex.lid).locked) return; }
   else if (!canDraw()) return;
-  const st = S.style, r0 = src ? src.runs[0] : { font: st.font, size: st.size, c: st.fillOn ? st.fill : '#000000', b: st.bold, i: st.italic };
+  const st = S.style, r0 = src ? src.runs[0] : { font: st.font, size: st.size, c: newTextColour(w), b: st.bold, i: st.italic };
   const pos = src ? mapply(matOf(src.t), 0, 0) : [w.x, w.y];
   const sc = src ? Math.abs(src.t.sy) : 1;
   const sp = w2s(pos[0], pos[1]);
@@ -966,7 +995,8 @@ function startTextEdit(w, ex) {
   ta.value = src ? src.runs.map((r) => r.t).join('') : '';
   ta.style.left = stage.offsetLeft + sp[0] + 'px'; ta.style.top = stage.offsetTop + sp[1] + 'px';
   ta.style.font = (r0.i ? 'italic ' : '') + (r0.b ? 'bold ' : '') + (r0.size * sc * S.view.z) + 'px "' + r0.font + '", Arial, sans-serif';
-  ta.style.lineHeight = '1.2'; ta.style.color = r0.c; ta.style.background = src ? S.doc.bg : 'transparent';
+  ta.style.lineHeight = '1.2'; ta.style.color = r0.c; ta.style.background = src ? (textLightness(C.hexToRgb(r0.c))>.179?'#23232b':'#ffffff') : 'transparent';
+  setVal($('#tColour'),r0.c);
   const fit = () => { ta.style.width = '10px'; ta.style.height = '10px'; ta.style.width = Math.max(40, ta.scrollWidth + 8) + 'px'; ta.style.height = Math.max(ta.scrollHeight, 10) + 'px'; };
   ta.addEventListener('input', fit);
   ta.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Escape') { ev.preventDefault(); endTextEdit(true); } else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); endTextEdit(true); } });
