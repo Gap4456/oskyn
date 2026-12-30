@@ -603,7 +603,7 @@ body.oskyn-mobile button { touch-action:manipulation; }
 #mobileQuick { position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); left:calc(12px + env(safe-area-inset-left)); display:flex; gap:5px; z-index:45; }
 #mobileQuick button { width:48px; height:48px; display:grid; place-items:center; padding:0; }
 body.mobile-right-handed #mobileQuick { left:auto; right:calc(12px + env(safe-area-inset-right)); }
-#mobileReminders { position:absolute; top:calc(61px + env(safe-area-inset-top)); left:38px; right:38px; display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; font:600 15px var(--f-mono); z-index:19; pointer-events:none !important; }
+#mobileReminders { position:absolute; top:calc(61px + env(safe-area-inset-top) + var(--commands-height,0px)); left:58px; right:58px; display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; font:600 15px var(--f-mono); z-index:19; pointer-events:none !important; }
 #mobileReminders * { pointer-events:none !important; }
 .mobile-reminder { opacity:.48; padding:3px 6px; background:var(--panel); border-radius:5px; }
 #mobileRecordStatus { padding:3px 7px; border-radius:5px; background:var(--panel); color:var(--danger); }
@@ -686,7 +686,7 @@ body.oskyn-mobile .tl-corner { padding:0; gap:0; }
 body.oskyn-mobile .lrow { height:44px; }
 body.oskyn-mobile .lrow .ib { width:28px; height:40px; flex:none; }
 body.oskyn-mobile #boneMenu button,body.oskyn-mobile #boneAngle,body.oskyn-mobile #boneAngleRemove { width:38px; height:38px; min-width:38px; }
-body.oskyn-mobile #crumb { top:calc(60px + env(safe-area-inset-top)); max-width:calc(100% - 70px); left:36px; }
+body.oskyn-mobile #crumb { top:calc(65px + env(safe-area-inset-top) + var(--commands-height,0px) + var(--status-height,0px)); max-width:calc(100% - 116px); left:58px; }
 body.oskyn-mobile #projectDrawer { right:calc(8px + env(safe-area-inset-right)); bottom:calc(78px + env(safe-area-inset-bottom)); max-height:60%; z-index:36; }
 body.oskyn-mobile #projectToggle { flex-basis:28px; width:28px; min-height:64px; }
 body.oskyn-mobile #projectToggle::after { display:none; }
@@ -709,8 +709,6 @@ body.oskyn-mobile #props #kNodeBar button,body.oskyn-mobile #props #kSelectBar b
 body.oskyn-mobile #props input[type="range"] { min-height:36px; }
 body.oskyn-mobile #props input[type="color"] { min-height:36px; min-width:36px; }
 
-body.mobile-modifiers-visible #crumb { top:calc(96px + env(safe-area-inset-top)); }
-body.mobile-record-visible #crumb { top:calc(128px + env(safe-area-inset-top)); }
 /* A held modifier owns its finger; the browser must not turn it into pinch. */
 #mobileModifiers button { touch-action:none; }
 
@@ -858,8 +856,16 @@ body.oskyn-mobile #starTemplates {display:none!important}
 #mobileModRail button[aria-pressed=true] { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); }
 #mobileModRail button[aria-pressed=true]::after { content:''; position:absolute; top:5px; right:5px; width:5px; height:5px; border-radius:50%; background:currentColor; }
 body:has(#prev.on) #mobileModRail { display:none; }
-@media(max-height:590px){
-  #mobileModRail { top:calc(64px + env(safe-area-inset-top)); flex-direction:row; }
+#crumb .crumb-path-row { max-width:100%; }
+#crumbBack { flex:none; }
+#crumbPath { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media(max-height:590px) and (min-width:400px) {
+  #mobileModRail { top:auto; left:auto; right:calc(12px + env(safe-area-inset-right)); bottom:calc(16px + env(safe-area-inset-bottom)); flex-direction:row; }
+  body.mobile-right-handed #mobileModRail { right:auto; left:calc(12px + env(safe-area-inset-left)); }
+}
+@media(max-width:399px) {
+  #mobileModRail { top:min(50% + 40px,100% - 216px - env(safe-area-inset-bottom)); }
+  #mobileToolsToggle { top:min(50% - 32px,100% - 288px - env(safe-area-inset-bottom)); }
 }
 #mobileNodeLens {
   pointer-events:none; position:absolute; z-index:54; width:132px; height:100px; overflow:hidden;
@@ -18273,6 +18279,14 @@ for(const [key,glyph,label] of [['Shift','⇧','Shift'],['Control','⌃','Ctrl']
   });
   modRail.appendChild(b);
 }
+// Account for command bar height and wrapping status badges.
+const contextLayout=new ResizeObserver(()=>{
+  const style=$('#stagewrap').style;
+  style.setProperty('--commands-height',mobileCommands.offsetHeight+'px');
+  style.setProperty('--status-height',mobileReminders.offsetHeight+'px');
+});
+contextLayout.observe(mobileCommands);
+contextLayout.observe(mobileReminders);
 $('#stagewrap').appendChild(modRail);
 function mobileSyncModifiers(){
   for(const key of Object.keys(mobileMods)){const on=mobileKey(key),b=$('#mobileMod'+key);if(b)b.setAttribute('aria-pressed',String(on));$('#rail'+key).setAttribute('aria-pressed',String(on));$('#mobileReminder'+key).hidden=!on;}

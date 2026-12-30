@@ -36,6 +36,23 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await p.evaluate(()=>M.mobileKey('Control')),fine);
    if(part==='out')await tap('Control');
  }
+// Check symbol controls with More expanded.
+ for(const k of ['Shift','Alt','Control'])if(!await p.evaluate(k=>M.mobileKey(k),k))await tap(k);
+ await p.locator('#mobileMore').tap();
+ for(const [width,height] of [[375,667],[375,545],[844,390],[568,320]]){
+   await p.setViewportSize({width,height});
+   await p.evaluate(()=>{
+     document.querySelector('#crumb').classList.add('on');
+     document.querySelector('#crumbPath').textContent='Scene 1 / Long nested object name / Symbol';
+   });
+   await p.waitForTimeout(100);
+   assert(await p.locator('#mobileCommands').isVisible());
+   const blocked=await p.evaluate(()=>[...document.querySelectorAll('#mobileModRail button,#crumbBack,#crumbPreview,#mobileToolsToggle,#mobilePropsToggle,#mobileQuick button')].filter(el=>{
+     const r=el.getBoundingClientRect();
+     return !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   }).map(el=>el.id));
+   assert.deepEqual(blocked,[],width+'x'+height+' blocked '+blocked);
+ }
  assert.deepEqual(errors,[]);console.log('PASS sticky keys, node and handle magnifier, normal and fine movement');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

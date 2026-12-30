@@ -134,6 +134,14 @@ for(const [key,glyph,label] of [['Shift','⇧','Shift'],['Control','⌃','Ctrl']
   });
   modRail.appendChild(b);
 }
+// Account for command bar height and wrapping status badges.
+const contextLayout=new ResizeObserver(()=>{
+  const style=$('#stagewrap').style;
+  style.setProperty('--commands-height',mobileCommands.offsetHeight+'px');
+  style.setProperty('--status-height',mobileReminders.offsetHeight+'px');
+});
+contextLayout.observe(mobileCommands);
+contextLayout.observe(mobileReminders);
 $('#stagewrap').appendChild(modRail);
 function mobileSyncModifiers(){
   for(const key of Object.keys(mobileMods)){const on=mobileKey(key),b=$('#mobileMod'+key);if(b)b.setAttribute('aria-pressed',String(on));$('#rail'+key).setAttribute('aria-pressed',String(on));$('#mobileReminder'+key).hidden=!on;}
