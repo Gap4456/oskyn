@@ -121,8 +121,22 @@ for(const id of ['pPlay','pPrev','pNext','pLoop','pOnion','pOnionOpt','pRecordAu
 for(const b of [...timelineBar.querySelectorAll('[data-fr]')])frameRow.appendChild(b);
 const duplicateHistory=[$('#pUndo'),$('#pRedo')];timelineBar.replaceChildren(playRow,frameRow,...duplicateHistory);
 const modifierGroup=document.createElement('div');modifierGroup.id='mobileModifiers';tools.appendChild(modifierGroup);
+// Fixed shortcuts and the Tools panel share a single modifier state.
+const modRail=document.createElement('div');
+modRail.id='mobileModRail';modRail.setAttribute('role','group');modRail.setAttribute('aria-label','Sticky modifiers');
+for(const [key,glyph,label] of [['Shift','⇧','Shift'],['Control','⌃','Ctrl'],['Alt','⌥','Alt']]){
+  const b=document.createElement('button');
+  b.type='button';b.id='rail'+key;b.setAttribute('aria-label',label);
+  b.innerHTML='<span aria-hidden="true">'+glyph+'</span>'+label;
+  b.addEventListener('click',()=>{
+    mobileMods[key].latched=!mobileMods[key].latched;
+    mobileSyncModifiers();
+  });
+  modRail.appendChild(b);
+}
+$('#stagewrap').appendChild(modRail);
 function mobileSyncModifiers(){
-  for(const key of Object.keys(mobileMods)){const on=mobileKey(key),b=$('#mobileMod'+key);if(b)b.setAttribute('aria-pressed',String(on));$('#mobileReminder'+key).hidden=!on;}
+  for(const key of Object.keys(mobileMods)){const on=mobileKey(key),b=$('#mobileMod'+key);if(b)b.setAttribute('aria-pressed',String(on));$('#rail'+key).setAttribute('aria-pressed',String(on));$('#mobileReminder'+key).hidden=!on;}
   document.body.classList.toggle('mobile-modifiers-visible',Object.keys(mobileMods).some(mobileKey));
   S.shiftHeld=mobileKey('Shift');skeletonHudModifiers(mobileKey('Control'),mobileKey('Shift'));invalidate();
 }
@@ -267,10 +281,69 @@ const nativeRecordCapture=recordCapture;recordCapture=frame=>{nativeRecordCaptur
 const nativeRecordBegin=recordBegin;recordBegin=()=>{if(!REC.running&&REC.live&&REC.drag?.started)mobile.recorded.clear();nativeRecordBegin();mobileSyncRecord();};
 const nativeRecordStop=recordStop;recordStop=()=>{const was=REC.running;nativeRecordStop();if(was){mobile.recordUntil=performance.now()+3000;setTimeout(mobileSyncRecord,3100);}mobileSyncRecord();};
 const nativeToast=toast;toast=(msg,options)=>nativeToast(String(msg).startsWith('Record: choose a start frame')?'REC ready: drag an object, gradient, selected anchors or a bone. Release to stop.':msg,options);
+const nodeLens=document.createElement('div');
+nodeLens.id='mobileNodeLens';nodeLens.hidden=true;nodeLens.setAttribute('aria-hidden','true');
+nodeLens.innerHTML='<canvas></canvas><span></span>';
+$('#stagewrap').appendChild(nodeLens);
+const lensCanvas=nodeLens.firstChild,lensCtx=lensCanvas.getContext('2d');
+function startNodeLens(e){
+  const d=S.drag;
+  if(e.pointerType!=='touch'||d?.type!=='node')return;
+  const o=findEval(d.lid,d.id),n=o?.contours[d.ci]?.nodes[d.ni];
+  if(!n)return;
+  const [x,y]=nodeScreen(o,n,d.part);
+  d.lens={fine:e.ctrlKey&&!e.shiftKey,origin:s2w(x,y),finger:stagePt(e)};
+  nodeLens.lastChild.textContent=d.lens.fine?'Ctrl · 5:1':'2.5×';
+  invalidate();
+}
+function renderNodeLens(){
+  const d=S.drag;
+  if(!d?.lens||S.tool!=='node'){nodeLens.hidden=true;return;}
+  const o=d.o||findEval(d.lid,d.id),n=o?.contours[d.ci]?.nodes[d.ni];
+  if(!n){nodeLens.hidden=true;return;}
+  const [x,y]=nodeScreen(o,n,d.part),{sx,sy}=d.lens.finger;
+  const W=132,H=100,ratio=Math.min(3,dpr),w=Math.round(W*ratio),h=Math.round(H*ratio);
+  if(lensCanvas.width!==w||lensCanvas.height!==h){lensCanvas.width=w;lensCanvas.height=h;}
+  const sw=W*dpr/2.5,sh=H*dpr/2.5;
+  lensCtx.clearRect(0,0,w,h);
+  lensCtx.drawImage(stage,x*dpr-sw/2,y*dpr-sh/2,sw,sh,0,0,w,h);
+  lensCtx.save();lensCtx.scale(ratio,ratio);lensCtx.translate(W/2,H/2);
+  lensCtx.beginPath();
+  for(let i=0;i<4;i++){lensCtx.moveTo(6,0);lensCtx.lineTo(22,0);lensCtx.rotate(Math.PI/2);}
+  lensCtx.strokeStyle='#fff';lensCtx.lineWidth=3;lensCtx.stroke();
+  lensCtx.strokeStyle='#191932';lensCtx.lineWidth=1;lensCtx.stroke();lensCtx.restore();
+  let left=sx-W/2,top=sy-H-58;
+  if(top<60){left=sx<stageW/2?sx+52:sx-W-52;top=sy-H/2;}
+  nodeLens.style.left=stage.offsetLeft+clamp(left,5,stageW-W-5)+'px';
+  nodeLens.style.top=stage.offsetTop+clamp(top,5,stageH-H-5)+'px';
+  nodeLens.hidden=false;
+}
+const renderWithoutLens=renderStage;
+renderStage=function(){renderWithoutLens();renderNodeLens();};
+const dragWithoutLens=nodeDrag;
+nodeDrag=function(w,e){
+  const d=S.drag;
+  if(d?.lens&&!d.nudge){
+    const lens=d.lens;
+    lens.finger=stagePt(e);
+    const origin=d.part==='anchor'?d.start:lens.origin;
+    const scale=lens.fine ? 0.2 : 1;
+    w={x:origin.x+(w.x-d.start.x)*scale,y:origin.y+(w.y-d.start.y)*scale};
+    invalidate();
+  }
+  dragWithoutLens(w,e);
+};
 const nativeOnDown=onDown,nativeOnMove=onMove,nativeOnUp=onUp;
 onDown=e=>{
   if(S.tool==='bone')skeletonHoverAt(stagePt(e),false,true);
   const event=mobileEvent(e);
+  if(S.tool==='node'&&event.pointerType==='touch'&&event.ctrlKey&&!event.shiftKey){
+    const one=singleSel(),p=stagePt(event);
+    if(one&&nodeEditable(one.o)&&!getLayer(one.lid).locked&&hitNodePart(one.o,p.sx,p.sy)){
+      nativeOnDown(mobileEvent(e,{ctrlKey:false}));
+      startNodeLens(event);return;
+    }
+  }
   // Only bypass Ctrl marquee on a visible transform handle. Drag moves
   // still receive Ctrl for pivot scaling and Shift for proportions/snap.
   if(S.tool==='select'&&event.ctrlKey&&event.button===0&&!S.space){
@@ -281,10 +354,10 @@ onDown=e=>{
       return nativeOnDown(mobileEvent(e,{ctrlKey:false}));
     }
   }
-  nativeOnDown(event);
+  nativeOnDown(event);startNodeLens(event);
 };
 onMove=e=>{if(S.drag&&S.drag.type!=='pan'&&REC.armed&&S.frame<899)REC.held=true;nativeOnMove(mobileEvent(e));};
-onUp=e=>{nativeOnUp(mobileEvent(e));REC.held=false;mobileSyncRecord();};
+onUp=e=>{nodeLens.hidden=true;nativeOnUp(mobileEvent(e));REC.held=false;mobileSyncRecord();};
 
 const mobileTouch={points:new Map(),mode:null,timer:0,hold:0,first:null,last:null,checkpoint:null,pinch:null,lastTap:null,doubleAt:0};
 function mobileCheckpoint(){
@@ -292,6 +365,7 @@ function mobileCheckpoint(){
   return {doc,entries,pen:S.pen?clone(S.pen):null,undo:H.stack.slice(),redo:H.redo.slice(),dirty:unsaved,serial:S.changeSerial||0,sel:clone(S.sel),nodeSel:clone(S.nodeSel),nodeKeys:clone(S.kNodeSelection||[]),multiNodeRefs:clone(S.multiNodeRefs||[]),view:{...S.view},autoFit:S.autoFit,recorded:[...mobile.recorded]};
 }
 function mobileCancelSingle(){
+  nodeLens.hidden=true;
   clearTimeout(mobileTouch.timer);clearTimeout(mobileTouch.hold);
   if(REC.live||REC.running){REC.held=false;recordFinishDrag();REC.takeId=null;REC.targetId=null;REC.baseLayer=null;REC.doc=null;REC.lastFrame=null;REC.lastPose=null;}
   const saved=mobileTouch.checkpoint;S.draw=null;S.drag=null;C.freeBind.clear();
@@ -347,7 +421,7 @@ stage.addEventListener('pointerdown',e=>{
     return;
   }
   mobileTouch.hold=setTimeout(()=>{
-    if(['rotate','scale'].includes(S.drag?.type)||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
+    if(S.drag?.lens||['rotate','scale'].includes(S.drag?.type)||REC.armed||!['pending','single'].includes(mobileTouch.mode)||!['select','node','bone'].includes(S.tool)||Math.hypot(mobileTouch.last.clientX-e.clientX,mobileTouch.last.clientY-e.clientY)>8)return;
     mobileCancelSingle();const p=stagePt(e);if(S.tool==='bone'){skeletonHoverAt(p,false,true);skeletonMenuSync();}else {const hit=hitAt(p.w.x,p.w.y,8);if(hit){S.sel=[{lid:hit.lid,id:hit.id}];selectLayer(hit.lid,true);if(S.tool==='node'&&nodeEditable(hit.o)&&!hit.o.skin&&!hit.o.skel){const n=hitNodePart(hit.o,p.sx,p.sy);if(n?.part==='anchor'){S.nodeSel={ci:n.ci,ni:n.ni};S.kNodeSelection=[n.ci+':'+n.ni];}}refreshProps();invalidate();}mobileEditMenu({x:e.clientX,y:e.clientY});}mobileTouch.mode='menu';
   },550);
 },{capture:true,passive:false});

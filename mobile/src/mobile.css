@@ -254,3 +254,26 @@ body.oskyn-mobile #starCountHUD {width:64px!important}
 body.oskyn-mobile #starTemplates {display:none!important}
 #starEditor .starDemos .tipMenu {grid-column:span 2}
 #starEditor .templateMenu {color:var(--accent);font-weight:bold}
+
+#mobileModRail {
+  position:absolute; z-index:24; left:calc(8px + env(safe-area-inset-left)); top:calc(50% + 40px);
+  display:flex; flex-direction:column; gap:4px;
+}
+#mobileModRail button {
+  position:relative; width:44px; height:44px; padding:0; display:grid; align-content:center; justify-items:center;
+  gap:2px; border-radius:11px; border:1px solid var(--line); background:color-mix(in srgb,var(--panel) 90%,transparent);
+  color:var(--fg); font-size:11px; font-weight:600; line-height:1; touch-action:manipulation; box-shadow:0 2px 6px #0001;
+}
+#mobileModRail span { font:600 19px/1 system-ui; }
+#mobileModRail button[aria-pressed=true] { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); }
+#mobileModRail button[aria-pressed=true]::after { content:''; position:absolute; top:5px; right:5px; width:5px; height:5px; border-radius:50%; background:currentColor; }
+body:has(#prev.on) #mobileModRail { display:none; }
+@media(max-height:590px){
+  #mobileModRail { top:calc(64px + env(safe-area-inset-top)); flex-direction:row; }
+}
+#mobileNodeLens {
+  pointer-events:none; position:absolute; z-index:54; width:132px; height:100px; overflow:hidden;
+  border-radius:18px; background:var(--panel); outline:2px solid var(--accent); box-shadow:0 4px 16px #0005;
+}
+#mobileNodeLens canvas { display:block; width:100%; height:100%; }
+#mobileNodeLens span { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--panel); padding:2px 7px; font:600 10px/1.2 system-ui; border-radius:8px; white-space:nowrap; }
