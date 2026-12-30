@@ -3693,7 +3693,14 @@ function showHelp() {
     'Select the light layer and scrub slowly. Watch how the animated symbols follow the bone in position and angle while their own five-frame loops keep playing.',
     'Try a new glass colour. At frame 1, select the glass on the lantern layer, enable ∞ Edit across frames and change Fill. Check frames 25, 49 and 73 to see the new tint throughout the swing.',
     'To change the flicker, open a symbol on the light layer. Select a shape inside it and use ∞ Edit across frames to recolour it. Return to the main scene and preview the swing. Turn ∞ off before editing a single keyframe.'
-  ].join('\n\n'),null,'tutorial pamācība laterna ķēde kauli bone attachments motion tween','02-swinging-lantern.json']];
+  ].join('\n\n'),null,'tutorial pamācība laterna ķēde kauli bone attachments motion tween','02-swinging-lantern.json'],
+  ['03 · Pawprints in the Snow',[
+    'Intermediate · Animated tracks and Shape tweens · Made on mobile',
+    'Open the downloaded project with File → Open. Play the scene once. Can you tell where the cat went without ever seeing it?',
+    'On Layer 2, scrub from frame 13 to 72. Select the trail and compare Progress at both ends of the Shape tween. A second path takes the pawprints around the stump to the tree from frame 73 to 90.',
+    'Switch to Falling snow. Scrub from frame 84 to 90 to see the snow drop from the branch just as the last pawprints appear.',
+    'Try making the last few prints linger. On Layer 2 at frame 120, select the short trail near the tree and raise Opacity to 60%. Play frames 91 to 127 and watch the two trails fade at different speeds.'
+  ].join('\n\n'),null,'tutorial pamācība pēdiņas kaķis sniegs cat footprints disappearing tracks progress opacity fade shape tween mobile','03-pawprints-in-the-snow.json']];
   const sections=[['Features',topics],['Shortcuts',rows],['Tutorials',lessons]];
   const body=openModal('Help',`<style>
     #helpFind{width:100%;height:40px;font-size:16px;padding:6px 10px}
